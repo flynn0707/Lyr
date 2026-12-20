@@ -92,7 +92,26 @@ Future<AppServices> bootstrap() async {
   // through its source (refreshing expiring URLs).
   handler.trackResolver = (track) async {
     final localUri = await downloads.localUriFor(track.id);
-    if (localUri != null) return track.copyWith(uri: localUri);
+    if (localUri != null) {
+      // Keep the network URL alongside the local file: if the download is
+      // later removed, saved queues/likes/history can fall back to streaming.
+      return track.copyWith(
+        uri: localUri,
+        extra: {
+          if (!track.uri.startsWith('file:')) 'remoteUri': track.uri,
+          ...track.extra,
+        },
+      );
+    }
+    // A saved track still pointing at a deleted download: go back to its
+    // original network URL.
+    final remoteUri = track.extra['remoteUri'];
+    if (track.uri.startsWith('file:') && remoteUri is String && remoteUri.isNotEmpty) {
+      return track.copyWith(
+        uri: remoteUri,
+        extra: Map<String, dynamic>.of(track.extra)..remove('remoteUri'),
+      );
+    }
     if (track.sourceId == 'youtube') {
       final resolved = await youtube.resolveTrack(track);
       if (resolved != null) return resolved;

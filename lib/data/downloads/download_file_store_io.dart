@@ -9,6 +9,10 @@ import 'download_exception.dart';
 /// written to a `.part` file first and only renamed into place once complete,
 /// so a partial download is never treated as finished.
 class DownloadFileStore {
+  DownloadFileStore({Future<Directory> Function()? directoryProvider})
+      : _directoryProvider = directoryProvider ?? getApplicationDocumentsDirectory;
+
+  final Future<Directory> Function() _directoryProvider;
   final http.Client _client = http.Client();
 
   bool get isSupported => true;
@@ -18,7 +22,7 @@ class DownloadFileStore {
     required Uri source,
     required void Function(double progress) onProgress,
   }) async {
-    final documents = await getApplicationDocumentsDirectory();
+    final documents = await _directoryProvider();
     final directory = Directory('${documents.path}${Platform.pathSeparator}downloads');
     await directory.create(recursive: true);
     final safeId = trackId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
@@ -42,6 +46,9 @@ class DownloadFileStore {
         sink.add(chunk);
         received += chunk.length;
         if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
+      }
+      if (total > 0 && received < total) {
+        throw const DownloadException('The download was interrupted. Check your connection and try again.');
       }
       await sink.flush();
       await sink.close();

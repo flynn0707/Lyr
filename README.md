@@ -39,7 +39,7 @@ Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android bu
 flutter pub get
 flutter run -d chrome        # web
 flutter run -d android       # Android device or emulator
-flutter test                 # 142 unit and widget tests
+flutter test                 # 150 unit, widget and integration tests
 flutter analyze              # static analysis
 ```
 
