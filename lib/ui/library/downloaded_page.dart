@@ -7,8 +7,9 @@ import '../../state/app_scope.dart';
 import '../widgets/collection_actions.dart';
 import '../widgets/track_actions.dart';
 
-/// Episodes saved on this device. They play without a connection because the
-/// playback resolver swaps the remote URL for the downloaded file.
+/// Songs and episodes saved on this device. They play without a connection
+/// because the bootstrap track resolver swaps the remote URL for the
+/// downloaded file.
 class DownloadedPage extends StatelessWidget {
   const DownloadedPage({super.key});
 
@@ -29,8 +30,8 @@ class DownloadedPage extends StatelessWidget {
             return const EmptyState(
               icon: Icons.download_rounded,
               title: 'No downloads yet',
-              message: 'Open any podcast episode\'s menu and choose "Download for offline listening". '
-                  'Downloaded episodes play without a connection.',
+              message: 'Open any song or podcast episode\'s menu and choose "Download for offline listening". '
+                  'Downloaded tracks play without a connection.',
             );
           }
           final theme = Theme.of(context);
@@ -42,7 +43,7 @@ class DownloadedPage extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                 child: Text(
-                  '${entries.length} ${entries.length == 1 ? 'episode' : 'episodes'} ready offline · '
+                  '${entries.length} ${entries.length == 1 ? 'track' : 'tracks'} ready offline · '
                   '${formatBytes(totalBytes)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,

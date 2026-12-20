@@ -84,8 +84,19 @@ Future<AppServices> bootstrap() async {
       ),
     );
   }
-  // Offline downloads (episodes saved in app storage; unsupported on web).
-  final downloads = DownloadController(library: library);
+  // Offline downloads (songs and episodes saved in app storage; unsupported
+  // on web). Lazy `youtube://` tracks are resolved to a real audio stream
+  // before the download starts.
+  final downloads = DownloadController(
+    library: library,
+    streamResolver: (track) async {
+      if (track.sourceId == 'youtube') {
+        final resolved = await youtube.resolveTrack(track);
+        if (resolved != null) return Uri.tryParse(resolved.uri);
+      }
+      return null;
+    },
+  );
   unawaited(downloads.cleanupMissingFiles());
 
   // Downloaded tracks play from their local file; everything else is resolved
@@ -104,20 +115,21 @@ Future<AppServices> bootstrap() async {
       );
     }
     // A saved track still pointing at a deleted download: go back to its
-    // original network URL.
+    // original URL (which may itself be a lazy youtube:// placeholder).
+    var effective = track;
     final remoteUri = track.extra['remoteUri'];
     if (track.uri.startsWith('file:') && remoteUri is String && remoteUri.isNotEmpty) {
-      return track.copyWith(
+      effective = track.copyWith(
         uri: remoteUri,
         extra: Map<String, dynamic>.of(track.extra)..remove('remoteUri'),
       );
     }
-    if (track.sourceId == 'youtube') {
-      final resolved = await youtube.resolveTrack(track);
+    if (effective.sourceId == 'youtube') {
+      final resolved = await youtube.resolveTrack(effective);
       if (resolved != null) return resolved;
       throw const YouTubeException('YouTube audio is unavailable for this track right now.');
     }
-    return sources.resolveTrack(track);
+    return sources.resolveTrack(effective);
   };
   // If a JioSaavn track fails to play, swap in the same song from YouTube.
   handler.fallbackResolver = (track) => youtube.fallbackForTrack(track);

@@ -19,7 +19,7 @@ Lyr 1.0 is a complete, usable player, but "every feature of a mature open-source
 | Gapless playback / crossfade | Next | Needs dual-player crossfade engine. |
 | System equalizer with presets + per-band sliders (Android) | Done | Uses the device's built-in equalizer via `just_audio` `AndroidEqualizer`; settings persisted. |
 | Fixed 10–15 band equalizer with bass boost / virtualizer (Android) | Next | Needs a custom audio processor instead of the system equalizer. |
-| Offline downloads for podcast episodes (Android) | Done | Download from an episode's menu; stored in app storage, played from the local file, managed in Library → Downloads. |
+| Offline downloads for songs & podcast episodes (Android) | Done | Songs from JioSaavn (direct 320 kbps AAC) and the YouTube fallback (audio stream resolved first), plus podcast episodes; stored in app storage, played from the local file, managed in Library → Downloads. |
 | Web offline downloads (IndexedDB/Cache Storage) | Later | Native downloads are Android-only; browser storage quotas make this a separate design. |
 | Word-by-word karaoke highlighting | Next | Parser keeps word timings; renderer animates per word. |
 | Multiple lyric providers + per-song offset/size settings | Next | Additional providers behind a `LyricsProvider` interface. |

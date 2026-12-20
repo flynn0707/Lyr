@@ -22,7 +22,7 @@ It is an original, from-scratch Flutter project (not a fork, port or copy of ano
 | **Equalizer (Android)** | Uses the phone's system equalizer: presets (Flat, Bass boost, Treble boost, Vocal, Rock, Electronic, Classical), per-band sliders, on/off switch, settings saved across launches. In the player and in Settings → Playback. |
 | **Background playback** | Android media notification, lock-screen and headset controls, and the browser's media session state via `audio_service` / `just_audio`. |
 | **Resume** | The last queue, track and position come back on launch, paused, without touching the network until you press play. |
-| **Offline downloads (Android)** | Save podcast episodes to app storage, play them without a connection, and manage them from Library → Downloads. |
+| **Offline downloads (Android)** | Save songs from JioSaavn or the YouTube fallback **and** podcast episodes to app storage, play them without a connection, and manage them from Library → Downloads. |
 | **Design** | Material 3, light / dark / pure black, six accent colours, responsive layout (bottom navigation on phones, navigation rail on wide screens). |
 | **Updates** | Android checks a signed manifest once a day, verifies an Ed25519 signature, downloads the APK for the device's CPU, checks SHA-256 and opens Android's installer. |
 | **Extensibility** | A documented plugin API (`ContentSource`) for adding your own catalogues. |
@@ -39,7 +39,7 @@ Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android bu
 flutter pub get
 flutter run -d chrome        # web
 flutter run -d android       # Android device or emulator
-flutter test                 # 150 unit, widget and integration tests
+flutter test                 # 154 unit, widget and integration tests
 flutter analyze              # static analysis
 ```
 

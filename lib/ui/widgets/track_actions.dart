@@ -152,7 +152,10 @@ Future<void> showTrackActions(
                       );
                     },
                   ),
-                  if (track.isEpisode)
+                  if (!track.isLive &&
+                      track.isPlayable &&
+                      track.sourceId != 'local' &&
+                      !track.uri.startsWith('blob:'))
                     ListenableBuilder(
                       listenable: downloads,
                       builder: (context, _) {

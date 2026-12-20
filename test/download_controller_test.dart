@@ -14,6 +14,7 @@ class _FakeDownloadStore extends DownloadFileStore {
   final bool supported;
   final Set<String> files = {};
   final List<String> deleted = [];
+  final List<Uri> sources = [];
   int saveCalls = 0;
   bool failNext = false;
   Completer<void>? gate;
@@ -28,6 +29,7 @@ class _FakeDownloadStore extends DownloadFileStore {
     required void Function(double progress) onProgress,
   }) async {
     saveCalls++;
+    sources.add(source);
     if (gate != null) await gate!.future;
     onProgress(0.5);
     if (failNext) {
@@ -156,6 +158,85 @@ void main() {
     );
     expect(await downloads.download(browserFile), isFalse);
     expect(downloads.errorFor('local:1'), contains('cannot be downloaded'));
+  });
+
+  test('downloads a JioSaavn song directly from its CDN link', () async {
+    await setUpController();
+    const song = Track(
+      id: 'saavn:KGfDrbWe',
+      title: 'Kesariya',
+      artist: 'Pritam, Arijit Singh',
+      album: 'Brahmastra',
+      uri: 'https://aac.saavncdn.com/abc_320.mp4',
+      sourceId: 'saavn',
+      duration: Duration(seconds: 268),
+    );
+    expect(await downloads.download(song), isTrue);
+    expect(downloads.isDownloaded(song.id), isTrue);
+    expect(downloads.downloads.single.track.sourceId, 'saavn');
+    expect(downloads.downloads.single.track.title, 'Kesariya');
+    expect(store.sources, [Uri.parse('https://aac.saavncdn.com/abc_320.mp4')]);
+    expect(await downloads.localUriFor(song.id), isNotNull);
+  });
+
+  test('resolves a lazy YouTube song to a stream URL before downloading it', () async {
+    await setUpController();
+    final requested = <Track>[];
+    final resolved = DownloadController(
+      library: library,
+      store: store,
+      streamResolver: (track) async {
+        requested.add(track);
+        return Uri.parse('https://rr1.googlevideo.test/audio_140.mp4');
+      },
+    );
+    const song = Track(
+      id: 'youtube:BddP6PYo2gs',
+      title: 'Kesariya',
+      artist: 'Arijit Singh',
+      uri: 'youtube://BddP6PYo2gs',
+      sourceId: 'youtube',
+      duration: Duration(seconds: 268),
+    );
+    expect(await resolved.download(song), isTrue);
+    expect(requested.single.id, song.id);
+    expect(store.sources, [Uri.parse('https://rr1.googlevideo.test/audio_140.mp4')]);
+    final entry = resolved.downloads.single;
+    // The saved snapshot keeps the lazy YouTube URI so playback can re-resolve
+    // a fresh stream if the download is ever removed.
+    expect(entry.track.uri, 'youtube://BddP6PYo2gs');
+    expect(entry.track.sourceId, 'youtube');
+    expect(resolved.isDownloaded(song.id), isTrue);
+    expect(await resolved.localUriFor(song.id), entry.fileUri);
+  });
+
+  test('a YouTube song fails cleanly when no audio stream can be resolved', () async {
+    await setUpController();
+    final resolved = DownloadController(
+      library: library,
+      store: store,
+      streamResolver: (_) async => null,
+    );
+    const song = Track(
+      id: 'youtube:BddP6PYo2gs',
+      title: 'Kesariya',
+      uri: 'youtube://BddP6PYo2gs',
+      sourceId: 'youtube',
+    );
+    expect(await resolved.download(song), isFalse);
+    expect(resolved.isDownloading(song.id), isFalse);
+    expect(resolved.isDownloaded(song.id), isFalse);
+    expect(resolved.errorFor(song.id), contains('YouTube audio stream'));
+    expect(store.saveCalls, 0);
+    expect(store.sources, isEmpty);
+  });
+
+  test('a non-HTTP placeholder without a resolver is rejected', () async {
+    await setUpController();
+    const track = Track(id: 'plugin:abc', title: 'Mystery', uri: 'plugin://abc', sourceId: 'plugin');
+    expect(await downloads.download(track), isFalse);
+    expect(downloads.errorFor('plugin:abc'), contains('cannot be downloaded'));
+    expect(store.saveCalls, 0);
   });
 
   test('removing a download deletes the record and the file', () async {

@@ -6,16 +6,25 @@ import '../models/downloaded_episode.dart';
 import '../models/track.dart';
 import 'library_controller.dart';
 
-/// Downloads podcast episodes for offline listening and exposes their progress
-/// to the UI. Download records live in the library database; the audio files
-/// live in app storage via [DownloadFileStore].
+/// Downloads tracks (JioSaavn/YouTube songs and podcast episodes) for offline
+/// listening and exposes their progress to the UI. Download records live in
+/// the library database; the audio files live in app storage via
+/// [DownloadFileStore].
 class DownloadController extends ChangeNotifier {
-  DownloadController({required LibraryController library, DownloadFileStore? store})
-      : _library = library,
-        _store = store ?? DownloadFileStore();
+  DownloadController({
+    required LibraryController library,
+    DownloadFileStore? store,
+    Future<Uri?> Function(Track track)? streamResolver,
+  })  : _library = library,
+        _store = store ?? DownloadFileStore(),
+        _streamResolver = streamResolver;
 
   final LibraryController _library;
   final DownloadFileStore _store;
+
+  /// Resolves a playable HTTP URL for tracks whose [Track.uri] is a lazy
+  /// placeholder (for example `youtube://<videoId>`).
+  final Future<Uri?> Function(Track track)? _streamResolver;
   final Map<String, double> _progress = {};
   final Map<String, String> _errors = {};
 
@@ -48,9 +57,31 @@ class DownloadController extends ChangeNotifier {
     _progress[track.id] = 0;
     notifyListeners();
     try {
+      // Songs from the YouTube fallback use a lazy `youtube://` URI; resolve
+      // it to a real audio stream URL right before downloading. JioSaavn,
+      // podcast and Subsonic URLs are already direct HTTP(S) links.
+      var sourceUri = Uri.tryParse(track.uri);
+      if (sourceUri == null || !(sourceUri.scheme == 'http' || sourceUri.scheme == 'https')) {
+        Uri? resolved;
+        try {
+          resolved = await _streamResolver?.call(track);
+        } catch (_) {
+          resolved = null;
+        }
+        if (resolved == null || !(resolved.scheme == 'http' || resolved.scheme == 'https')) {
+          _progress.remove(track.id);
+          _errors[track.id] = track.sourceId == 'youtube'
+              ? 'Could not get a YouTube audio stream for this song right now.'
+              : 'This track cannot be downloaded.';
+          notifyListeners();
+          return false;
+        }
+        sourceUri = resolved;
+      }
+
       final saved = await _store.save(
         trackId: track.id,
-        source: Uri.parse(track.uri),
+        source: sourceUri,
         onProgress: (value) {
           _progress[track.id] = value.clamp(0.0, 1.0);
           notifyListeners();

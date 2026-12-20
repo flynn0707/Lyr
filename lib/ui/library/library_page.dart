@@ -100,7 +100,7 @@ class LibraryPage extends StatelessWidget {
                     icon: Icons.download_rounded,
                     label: 'Downloads',
                     subtitle: downloads.isSupported
-                        ? '${downloaded.length} ${downloaded.length == 1 ? 'episode' : 'episodes'} ready offline'
+                        ? '${downloaded.length} ${downloaded.length == 1 ? 'track' : 'tracks'} ready offline'
                         : 'Available in the Android app',
                     onTap: () => _open(context, const DownloadedPage()),
                   ),
