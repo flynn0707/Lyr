@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/analytics/analytics_service.dart';
 import '../data/downloads/download_exception.dart';
 import '../data/downloads/download_file_store.dart';
 import '../models/downloaded_episode.dart';
@@ -15,12 +16,15 @@ class DownloadController extends ChangeNotifier {
     required LibraryController library,
     DownloadFileStore? store,
     Future<Uri?> Function(Track track)? streamResolver,
+    AnalyticsService? analytics,
   })  : _library = library,
         _store = store ?? DownloadFileStore(),
-        _streamResolver = streamResolver;
+        _streamResolver = streamResolver,
+        _analytics = analytics;
 
   final LibraryController _library;
   final DownloadFileStore _store;
+  final AnalyticsService? _analytics;
 
   /// Resolves a playable HTTP URL for tracks whose [Track.uri] is a lazy
   /// placeholder (for example `youtube://<videoId>`).
@@ -56,6 +60,7 @@ class DownloadController extends ChangeNotifier {
     _errors.remove(track.id);
     _progress[track.id] = 0;
     notifyListeners();
+    _logDownload('download_started', track);
     try {
       // Songs from the YouTube fallback use a lazy `youtube://` URI; resolve
       // it to a real audio stream URL right before downloading. JioSaavn,
@@ -74,6 +79,7 @@ class DownloadController extends ChangeNotifier {
               ? 'Could not get a YouTube audio stream for this song right now.'
               : 'This track cannot be downloaded.';
           notifyListeners();
+          _logDownload('download_failed', track, reason: 'no_stream');
           return false;
         }
         sourceUri = resolved;
@@ -95,18 +101,31 @@ class DownloadController extends ChangeNotifier {
       ));
       _progress.remove(track.id);
       notifyListeners();
+      _logDownload('download_completed', track);
       return true;
     } on DownloadException catch (error) {
       _progress.remove(track.id);
       _errors[track.id] = error.message;
       notifyListeners();
+      _logDownload('download_failed', track, reason: 'download_error');
       return false;
     } catch (_) {
       _progress.remove(track.id);
       _errors[track.id] = 'Could not save the download. Check your storage space and try again.';
       notifyListeners();
+      _logDownload('download_failed', track, reason: 'save_error');
       return false;
     }
+  }
+
+  /// Anonymous: source, kind and (on failure) a coarse reason. Never the
+  /// track title or any user-entered data.
+  void _logDownload(String event, Track track, {String? reason}) {
+    _analytics?.logEvent(event, {
+      'source': track.sourceId,
+      'kind': track.kind.name,
+      if (reason != null) 'reason': reason,
+    });
   }
 
   /// Removes the download record and its audio file.

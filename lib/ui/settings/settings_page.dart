@@ -218,6 +218,20 @@ class SettingsPage extends StatelessWidget {
               _SectionCard(
                 title: 'Data & privacy',
                 children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.insights_rounded),
+                    title: const Text('Anonymous usage analytics'),
+                    subtitle: Text(
+                      services.analytics.isAvailable
+                          ? 'Share app usage and performance with Google Analytics'
+                          : 'Google Analytics is not configured in this build',
+                    ),
+                    value: settings.analyticsEnabled,
+                    onChanged: (value) async {
+                      await settings.setAnalyticsEnabled(value);
+                      await services.analytics.setEnabled(value);
+                    },
+                  ),
                   ListTile(
                     leading: const Icon(Icons.history_rounded),
                     title: const Text('Clear listening history'),
@@ -229,9 +243,10 @@ class SettingsPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                     child: Text(
-                      'Lyr has no accounts and no analytics. Your library, playlists, history, settings and '
-                      'server details stay on this device. Searches and streams go straight from your device '
-                      'to the sources listed above.',
+                      'Lyr has no accounts. Anonymous usage analytics are sent to Google Analytics to help '
+                      'improve the app, and you can turn them off above. Your library, playlists, history, '
+                      'settings and server details stay on this device. Searches and streams go straight from '
+                      'your device to the sources listed above.',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),

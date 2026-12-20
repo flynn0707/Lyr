@@ -23,6 +23,7 @@ class SettingsController extends ChangeNotifier {
   static const _kLastUpdateCheck = 'last_update_check';
   static const _kPersistSession = 'persist_session';
   static const _kSkippedUpdate = 'skipped_update_version';
+  static const _kAnalyticsEnabled = 'analytics_enabled';
 
   ThemeMode _themeMode = ThemeMode.system;
   int _accentIndex = 0;
@@ -32,6 +33,7 @@ class SettingsController extends ChangeNotifier {
   DateTime? _lastUpdateCheck;
   bool _persistSession = true;
   int _skippedUpdateVersion = 0;
+  bool _analyticsEnabled = true;
 
   ThemeMode get themeMode => _themeMode;
   int get accentIndex => _accentIndex;
@@ -43,6 +45,10 @@ class SettingsController extends ChangeNotifier {
   bool get persistSession => _persistSession;
   int get skippedUpdateVersion => _skippedUpdateVersion;
 
+  /// Anonymous Google Analytics collection. On by default; the user can turn
+  /// it off in Settings → Data & privacy.
+  bool get analyticsEnabled => _analyticsEnabled;
+
   void _read() {
     final savedTheme = _prefs.getString(_kThemeMode);
     _themeMode = ThemeMode.values.firstWhere(
@@ -53,6 +59,7 @@ class SettingsController extends ChangeNotifier {
     _pureBlack = _prefs.getBool(_kPureBlack) ?? false;
     _persistSession = _prefs.getBool(_kPersistSession) ?? true;
     _skippedUpdateVersion = _prefs.getInt(_kSkippedUpdate) ?? 0;
+    _analyticsEnabled = _prefs.getBool(_kAnalyticsEnabled) ?? true;
     final lastCheck = _prefs.getString(_kLastUpdateCheck);
     _lastUpdateCheck = lastCheck == null ? null : DateTime.tryParse(lastCheck);
     final rawSearches = _prefs.getStringList(_kRecentSearches);
@@ -96,6 +103,13 @@ class SettingsController extends ChangeNotifier {
     if (_persistSession == value) return;
     _persistSession = value;
     await _prefs.setBool(_kPersistSession, value);
+    notifyListeners();
+  }
+
+  Future<void> setAnalyticsEnabled(bool value) async {
+    if (_analyticsEnabled == value) return;
+    _analyticsEnabled = value;
+    await _prefs.setBool(_kAnalyticsEnabled, value);
     notifyListeners();
   }
 

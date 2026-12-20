@@ -1,3 +1,11 @@
+plugins {
+    // Google services Gradle plugin, which turns android/app/google-services.json
+    // into Firebase config resources. Declared at the project level (as the
+    // Firebase console asks) and applied in app/build.gradle.kts only when the
+    // config file is present.
+    id("com.google.gms.google-services") version "4.4.4" apply false
+}
+
 allprojects {
     repositories {
         google()

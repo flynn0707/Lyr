@@ -41,7 +41,7 @@ Lyr is a single Flutter codebase targeting **Android** and **web**. Everything t
 
 | Controller | Responsibility |
 | --- | --- |
-| `SettingsController` | Theme mode, accent, pure black, persist-session switch, Subsonic config, recent searches, last update check, skipped version. Persisted in `SharedPreferences`. |
+| `SettingsController` | Theme mode, accent, pure black, persist-session switch, analytics opt-out, Subsonic config, recent searches, last update check, skipped version. Persisted in `SharedPreferences`. |
 | `LibraryController` | In-memory lists + write-through to sembast: liked songs, playlists, history (max 300, unique tracks, newest first), local files, radio favourites, podcast subscriptions, episode progress. |
 | `CatalogController` | Loads Home shelves from every available source in parallel with a 25 s timeout. One failing source does not block others; errors are kept per source. |
 | `UpdateController` | State machine: `idle → checking → available / upToDate / error → downloading → readyToInstall`. Also exposes `skipAvailableUpdate()`. |
@@ -97,6 +97,25 @@ All sources are registered in `lib/bootstrap.dart`; third-party plugins use the 
 - **Playlists** store full `Track` snapshots, so radio stations, podcast episodes and server tracks can live in playlists too.
 - **Settings** — `SharedPreferences` (also used on web via `localStorage`).
 
+## Analytics
+
+```
+lib/firebase_options.dart            FirebaseOptions for Android + Web (public client config)
+lib/data/analytics/analytics_service.dart
+                                     AnalyticsService (opt-out aware, failure-proof) +
+                                     FirebaseAnalyticsBackend around FirebaseAnalytics
+bootstrap()                          AnalyticsService.create(enabled: settings.analyticsEnabled)
+Settings → Data & privacy            toggle -> SettingsController.setAnalyticsEnabled
+                                     + AnalyticsService.setEnabled -> setAnalyticsCollectionEnabled
+```
+
+- **On by default, opt-out:** the preference `analytics_enabled` defaults to `true`; turning it off persists the choice and calls `setAnalyticsCollectionEnabled(false)`.
+- **Anonymous events only:** `app_start`, `screen_view` (home/search/library/settings), `play_track` (source/kind/live), `search` (counts only, never the query), `download_started`/`download_completed`/`download_failed` (source/kind/reason), `update_available`/`update_downloaded`/`update_failed` (version codes/reason). No titles, artists, queries, server addresses or user identifiers are logged.
+- **Never breaks the app:** `AnalyticsService.create()` catches Firebase init errors and runs no-op when `lib/firebase_options.dart` still has placeholders; event calls are fire-and-forget and swallow SDK errors. `AnalyticsBackend` is an interface so tests use a fake.
+- **Android:** `android/app/build.gradle.kts` applies `com.google.gms.google-services` only when `android/app/google-services.json` exists; `firebase_core` 5 / Firebase BoM 35 requires minSdk 24 (already the app's minimum).
+- **Web:** `firebase_core_web` 4.x loads Firebase JS SDK 13.1.0 modules dynamically; no script tags in `web/index.html`.
+- Setup, event table and Play Data Safety notes: [ANALYTICS.md](ANALYTICS.md).
+
 ## Updates
 
 ```
@@ -128,4 +147,4 @@ ApkInstallReceiver.kt      receives STATUS_PENDING_USER_ACTION and launches EXTR
 
 ## Testing
 
-`flutter test` runs 163 unit, widget and integration tests: YouTube fallback (InnerTube search/player parsing, audio-format selection, Invidious fallback, caching, track matching, metadata-preserving fallback), Saavn parsing + YouTube fallbacks (home shelves, search, errors), LRC parsing + active-line lookup, formatters/title clean-up, release-notes formatting for the update dialog, queue ordering (linear, shuffle, repeat, insert/append), source parsers (Radio Browser, iTunes, RSS feed, Subsonic), model JSON round trips, update manifest validation + Ed25519 signature verification + HTTP flows with `MockClient`, `LibraryController` persistence against in-memory sembast, equalizer preset curves + controller + sheet widget tests, download manager tests with a fake file store (progress, errors, retries, cleanup, persistence), real `DownloadFileStore` integration tests against a local HTTP server (chunked streaming, 404/empty/truncated cleanup, delete) and a full download-chain test (controller + store + library persistence + local URI), and widget rendering/tap tests for the shared cards, tiles and empty states plus the search page's "Searching across" source list wrapping long descriptions at narrow phone widths.
+`flutter test` runs 167 unit, widget and integration tests: YouTube fallback (InnerTube search/player parsing, audio-format selection, Invidious fallback, caching, track matching, metadata-preserving fallback), Saavn parsing + YouTube fallbacks (home shelves, search, errors), LRC parsing + active-line lookup, formatters/title clean-up, release-notes formatting for the update dialog, analytics service opt-out/forwarding/persistence with a fake backend, queue ordering (linear, shuffle, repeat, insert/append), source parsers (Radio Browser, iTunes, RSS feed, Subsonic), model JSON round trips, update manifest validation + Ed25519 signature verification + HTTP flows with `MockClient`, `LibraryController` persistence against in-memory sembast, equalizer preset curves + controller + sheet widget tests, download manager tests with a fake file store (progress, errors, retries, cleanup, persistence), real `DownloadFileStore` integration tests against a local HTTP server (chunked streaming, 404/empty/truncated cleanup, delete) and a full download-chain test (controller + store + library persistence + local URI), and widget rendering/tap tests for the shared cards, tiles and empty states plus the search page's "Searching across" source list wrapping long descriptions at narrow phone widths.

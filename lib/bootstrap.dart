@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config/app_config.dart';
+import 'data/analytics/analytics_service.dart';
 import 'data/services/lyrics_service.dart';
 import 'data/services/youtube_audio_service.dart';
 import 'data/sources/local_files_source.dart';
@@ -34,6 +35,9 @@ import 'state/update_controller.dart';
 Future<AppServices> bootstrap() async {
   final prefs = await SharedPreferences.getInstance();
   final settings = SettingsController(prefs);
+  // Google Analytics for Firebase. On by default; users can opt out in
+  // Settings. Falls back to a no-op service when Firebase is not configured.
+  final analytics = await AnalyticsService.create(enabled: settings.analyticsEnabled);
 
   final database = await openAppDatabase();
   final library = LibraryController(database);
@@ -89,6 +93,7 @@ Future<AppServices> bootstrap() async {
   // before the download starts.
   final downloads = DownloadController(
     library: library,
+    analytics: analytics,
     streamResolver: (track) async {
       if (track.sourceId == 'youtube') {
         final resolved = await youtube.resolveTrack(track);
@@ -141,6 +146,7 @@ Future<AppServices> bootstrap() async {
     library: library,
     prefs: prefs,
     persistSession: settings.persistSession,
+    analytics: analytics,
   );
 
   final catalog = CatalogController(sources);
@@ -163,7 +169,14 @@ Future<AppServices> bootstrap() async {
     currentVersionCode: versionCode,
     currentVersionName: versionName,
     updatesConfigured: AppConfig.updatesConfigured,
+    analytics: analytics,
   );
+
+  analytics.logEvent('app_start', {
+    'version': versionName,
+    'build': versionCode,
+    'platform': kIsWeb ? 'web' : 'android',
+  });
 
   // Silent check: respects the once-a-day interval and is a no-op on web.
   unawaited(updates.checkForUpdates());
@@ -185,5 +198,6 @@ Future<AppServices> bootstrap() async {
     equalizer: equalizer,
     downloads: downloads,
     youtube: youtube,
+    analytics: analytics,
   );
 }

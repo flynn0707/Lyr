@@ -144,6 +144,17 @@ class _SearchPageState extends State<SearchPage> {
           ? 'Search failed. Check your connection and try again.'
           : null;
     });
+    // Anonymous search metrics only: never log the query text itself.
+    final resultCount = groups.fold<int>(
+      0,
+      (total, group) => total + group.tracks.length + group.shows.length + group.collections.length,
+    );
+    services.analytics.logEvent('search', {
+      'sources': sources.length,
+      'failed_sources': failed,
+      'result_groups': groups.length,
+      'results': resultCount,
+    });
   }
 
   @override

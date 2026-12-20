@@ -1,0 +1,75 @@
+{
+  "project_info": {
+    "project_number": "1088232560005",
+    "firebase_url": "https://linkus-164606.firebaseio.com",
+    "project_id": "linkus-164606",
+    "storage_bucket": "linkus-164606.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1088232560005:android:69b66291adc816bf4860ec",
+        "android_client_info": {
+          "package_name": "app.lyr.player"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1088232560005-3ovqi4fb4nr8fgg4170l73sv1n92lnhj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCaG-n5MwPbuTFTin-jLLwEXcFy5ARFqEU"
+        },
+        {
+          "current_key": "AIzaSyDTx69VGObZ6D7tUc0uO2UttquvIqslNlw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088232560005-3ovqi4fb4nr8fgg4170l73sv1n92lnhj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1088232560005:android:1e555ef46c4c2fbb4860ec",
+        "android_client_info": {
+          "package_name": "dev.abas.music"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1088232560005-3ovqi4fb4nr8fgg4170l73sv1n92lnhj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCaG-n5MwPbuTFTin-jLLwEXcFy5ARFqEU"
+        },
+        {
+          "current_key": "AIzaSyDTx69VGObZ6D7tUc0uO2UttquvIqslNlw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088232560005-3ovqi4fb4nr8fgg4170l73sv1n92lnhj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

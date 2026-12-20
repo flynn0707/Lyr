@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
+import '../data/analytics/analytics_service.dart';
 import '../data/update/update_installer.dart';
 import '../data/update/update_service.dart';
 import '../models/update_info.dart';
@@ -18,13 +19,16 @@ class UpdateController extends ChangeNotifier {
     required this.currentVersionCode,
     required this.currentVersionName,
     required this.updatesConfigured,
+    AnalyticsService? analytics,
   })  : _service = service,
         _installer = installer,
-        _settings = settings;
+        _settings = settings,
+        _analytics = analytics;
 
   final UpdateService _service;
   final UpdateInstaller _installer;
   final SettingsController _settings;
+  final AnalyticsService? _analytics;
   final int currentVersionCode;
   final String currentVersionName;
   final bool updatesConfigured;
@@ -84,6 +88,10 @@ class UpdateController extends ChangeNotifier {
       if (latest.versionCode > currentVersionCode) {
         _update = latest;
         _status = UpdateStatus.available;
+        _analytics?.logEvent('update_available', {
+          'from_code': currentVersionCode,
+          'to_code': latest.versionCode,
+        });
       } else {
         _update = null;
         _status = UpdateStatus.upToDate;
@@ -129,6 +137,7 @@ class UpdateController extends ChangeNotifier {
       );
       _status = UpdateStatus.readyToInstall;
       notifyListeners();
+      _analytics?.logEvent('update_downloaded', {'version_code': update.versionCode});
       await _installer.installApk(path);
     } on InstallPermissionException {
       _status = UpdateStatus.available;
@@ -138,9 +147,11 @@ class UpdateController extends ChangeNotifier {
     } on UpdateException catch (error) {
       _status = UpdateStatus.error;
       _errorMessage = error.message;
+      _analytics?.logEvent('update_failed', {'reason': 'update_error'});
     } catch (_) {
       _status = UpdateStatus.error;
       _errorMessage = 'The update could not be installed.';
+      _analytics?.logEvent('update_failed', {'reason': 'install_error'});
     } finally {
       _busy = false;
       notifyListeners();

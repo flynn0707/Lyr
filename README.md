@@ -25,9 +25,10 @@ It is an original, from-scratch Flutter project (not a fork, port or copy of ano
 | **Offline downloads (Android)** | Save songs from JioSaavn or the YouTube fallback **and** podcast episodes to app storage, play them without a connection, and manage them from Library → Downloads. |
 | **Design** | Material 3, light / dark / pure black, six accent colours, responsive layout (bottom navigation on phones, navigation rail on wide screens). |
 | **Updates** | Android checks a signed manifest once a day, verifies an Ed25519 signature, downloads the APK for the device's CPU, checks SHA-256 and opens Android's installer. |
+| **Analytics** | Google Analytics for Firebase for anonymous usage insights; on by default and can be turned off in Settings → Data & privacy. |
 | **Extensibility** | A documented plugin API (`ContentSource`) for adding your own catalogues. |
 
-No accounts. No analytics. No tracking. Library, playlists, history and settings stay on your device.
+No accounts. No tracking. Anonymous usage analytics (Google Analytics for Firebase, on by default and switchable off in Settings) help improve the app; library, playlists, history and settings stay on your device.
 
 ---
 
@@ -39,7 +40,7 @@ Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android bu
 flutter pub get
 flutter run -d chrome        # web
 flutter run -d android       # Android device or emulator
-flutter test                 # 163 unit, widget and integration tests
+flutter test                 # 167 unit, widget and integration tests
 flutter analyze              # static analysis
 ```
 
@@ -158,11 +159,12 @@ The app is called **Lyr** (Dart package `lyr`, Android application id `app.lyr.p
 - **Songs & albums** come from JioSaavn through community-run REST mirrors (`AppConfig.saavnApiBase`, overridable with `--dart-define=SAAVN_API_BASE=...`, plus a fallback mirror). Lyr is not affiliated with JioSaavn, hosts nothing itself, and the mirrors are unofficial so they can change or go offline; streaming is subject to JioSaavn's terms and the copyright law where you live. To ship without this source, remove `SaavnSource` from `lib/bootstrap.dart`.
 - **YouTube audio fallback**: when JioSaavn fails, Lyr uses YouTube's audio-only streams (InnerTube directly on Android; CORS-enabled Invidious API instances in the browser). YouTube's Terms of Service do not permit unofficial stream extraction and these endpoints can change or be blocked at any time; use it only where you accept that risk. The fallback is wired in `lib/bootstrap.dart` and `lib/data/sources/saavn_source.dart` — remove `YouTubeAudioService` there to ship without it.
 - Radio Browser, podcasts, LRCLIB and Subsonic servers are the other sources; Home keeps a music-first catalogue through JioSaavn and the YouTube fallback. If you add your own source plugin, you are responsible for complying with that source's terms and local law.
-- No accounts, no analytics, no tracking. The only outbound requests are the ones needed to search/browse/stream from your enabled sources, fetch lyrics and check for updates.
+- No accounts, no tracking of who you are. Anonymous usage analytics (Google Analytics for Firebase: app starts, screen views, play source counts, anonymous search/download/update metrics) are collected on Android and web unless you turn them off in Settings → Data & privacy. Search queries, track titles and server details are never sent to analytics. Other outbound requests are the ones needed to search/browse/stream from your enabled sources, fetch lyrics and check for updates.
 
 ## More docs
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Analytics](docs/ANALYTICS.md)
 - [Source plugin API](docs/PLUGIN_API.md)
 - [Releasing & signed updates](docs/RELEASING.md)
 - [Roadmap and feature map](docs/ROADMAP.md)

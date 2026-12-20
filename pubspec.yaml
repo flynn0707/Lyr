@@ -1,7 +1,7 @@
 name: lyr
 description: "Lyr - a music player for JioSaavn songs, local files, radio, podcasts and your own music server."
 publish_to: 'none'
-version: 1.0.3+4
+version: 1.0.4+5
 environment:
   sdk: ^3.11.5
 
@@ -22,6 +22,8 @@ dependencies:
   crypto: ^3.0.8
   cryptography: ^2.9.0
   xml: ^7.0.1
+  firebase_core: ^5.1.0
+  firebase_analytics: ^13.0.1
 
 dev_dependencies:
   flutter_test:

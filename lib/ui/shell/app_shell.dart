@@ -22,6 +22,8 @@ class _AppShellState extends State<AppShell> {
   AppServices? _services;
   String? _shownError;
 
+  static const List<String> _tabScreens = ['home', 'search', 'library', 'settings'];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -30,6 +32,7 @@ class _AppShellState extends State<AppShell> {
       _services?.playback.removeListener(_onPlaybackChanged);
       _services = services;
       services.playback.addListener(_onPlaybackChanged);
+      services.analytics.logScreen(_tabScreens[_tab]);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) services.catalog.loadIfNeeded();
       });
@@ -57,7 +60,11 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  void _selectTab(int index) => setState(() => _tab = index);
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() => _tab = index);
+    _services?.analytics.logScreen(_tabScreens[index]);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/analytics/analytics_service.dart';
 import '../models/track.dart';
 import '../state/library_controller.dart';
 import 'music_audio_handler.dart';
@@ -19,9 +20,11 @@ class PlaybackController extends ChangeNotifier {
     required LibraryController library,
     required SharedPreferences prefs,
     required bool persistSession,
+    AnalyticsService? analytics,
   })  : _library = library,
         _prefs = prefs,
-        _persistSession = persistSession {
+        _persistSession = persistSession,
+        _analytics = analytics {
     _subscriptions.add(handler.positionStream.listen((_) => _onPositionTick()));
     _subscriptions.add(handler.playbackState.listen(_onPlaybackState));
     handler.queueNotifier.addListener(_notify);
@@ -37,6 +40,7 @@ class PlaybackController extends ChangeNotifier {
   final MusicAudioHandler handler;
   final LibraryController _library;
   final SharedPreferences _prefs;
+  final AnalyticsService? _analytics;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   Timer? _ticker;
   Timer? _sleepTimer;
@@ -119,6 +123,12 @@ class PlaybackController extends ChangeNotifier {
         track.id != _lastRecordedTrackId) {
       _lastRecordedTrackId = track.id;
       unawaited(_library.recordPlay(track));
+      // Anonymous: source and kind only, never the title or artist.
+      _analytics?.logEvent('play_track', {
+        'source': track.sourceId,
+        'kind': track.kind.name,
+        'live': track.isLive ? 1 : 0,
+      });
     }
     if (!state.playing && track != null && track.isEpisode) {
       _saveCurrentProgress(force: true);
