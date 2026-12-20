@@ -4,8 +4,10 @@ import 'package:lyr/core/widgets/artwork.dart';
 import 'package:lyr/core/widgets/empty_state.dart';
 import 'package:lyr/core/widgets/show_card.dart';
 import 'package:lyr/core/widgets/track_tile.dart';
+import 'package:lyr/data/sources/content_source.dart';
 import 'package:lyr/models/podcast_show.dart';
 import 'package:lyr/models/track.dart';
+import 'package:lyr/ui/search/search_page.dart';
 
 void main() {
   testWidgets('EmptyState shows its content and runs the action', (tester) async {
@@ -98,4 +100,63 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
   });
+
+  testWidgets('SearchingAcrossList wraps long source descriptions without overflow', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final sources = [
+      _FakeSource(
+        name: 'JioSaavn',
+        description: 'Songs, albums and charts from JioSaavn (320 kbps AAC)',
+      ),
+      _FakeSource(
+        name: 'Your music server',
+        description: 'Your own Subsonic-compatible library (Navidrome, Gonic, Airsonic, Nextcloud Music)',
+      ),
+      _FakeSource(
+        name: 'Podcasts',
+        description: 'Shows and episodes from the Apple Podcasts directory and open RSS feeds',
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: SearchingAcrossList(sources: sources),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    for (final source in sources) {
+      expect(find.text(source.name), findsOneWidget);
+      expect(find.text(source.description), findsOneWidget);
+    }
+  });
+}
+
+class _FakeSource extends ContentSource {
+  _FakeSource({required this.name, required this.description});
+
+  @override
+  final String name;
+
+  @override
+  final String description;
+
+  @override
+  String get id => name;
+
+  @override
+  IconData get icon => Icons.library_music_rounded;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<List<HomeSection>> homeSections() async => const [];
+
+  @override
+  Future<List<SearchGroup>> search(String query) async => const [];
 }

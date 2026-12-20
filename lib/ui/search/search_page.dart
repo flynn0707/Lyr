@@ -346,32 +346,61 @@ class _SearchPageState extends State<SearchPage> {
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        for (final source in services.sources.available)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Icon(source.icon, size: 20, color: theme.colorScheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(source.name, style: theme.textTheme.bodyLarge),
-                ),
-                Text(
-                  source.description,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
+        SearchingAcrossList(sources: services.sources.available),
         const SizedBox(height: 16),
         Text(
           'Lyr has no account and sends nothing about you to these services. '
           'Each request goes straight from your device to the source.',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
+      ],
+    );
+  }
+}
+
+/// The list of sources searched by [SearchPage], shown on the empty search
+/// screen. Each row puts the source name above its description inside an
+/// [Expanded] column so long descriptions wrap instead of squeezing the name.
+class SearchingAcrossList extends StatelessWidget {
+  const SearchingAcrossList({super.key, required this.sources});
+
+  final List<ContentSource> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final source in sources)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(source.icon, size: 20, color: theme.colorScheme.primary),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(source.name, style: theme.textTheme.bodyLarge),
+                      const SizedBox(height: 2),
+                      Text(
+                        source.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
