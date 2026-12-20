@@ -9,6 +9,7 @@ import 'package:lyr/data/update/update_service.dart';
 
 void main() {
   const manifestUrl = 'https://updates.test/update-manifest.json';
+  const signatureUrl = 'https://updates.test/update-manifest.sig';
   final manifestBytes = Uint8List.fromList(utf8.encode(jsonEncode({
     'schema': 1,
     'versionName': '2.0.0',
@@ -50,12 +51,34 @@ void main() {
       if (request.url.toString() == manifestUrl) {
         return http.Response.bytes(manifest ?? manifestBytes, manifestStatus);
       }
-      if (request.url.toString() == '$manifestUrl.sig') {
+      if (request.url.toString() == signatureUrl) {
         return http.Response(signature ?? '$signatureBase64\n', signatureStatus);
       }
       return http.Response('not found', 404);
     });
   }
+
+  group('signatureUrlFor', () {
+    test('replaces a .json manifest suffix with .sig', () {
+      expect(
+        signatureUrlFor(
+          'https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json',
+        ),
+        'https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.sig',
+      );
+      expect(
+        signatureUrlFor('https://updates.test/manifest.json?channel=stable'),
+        'https://updates.test/manifest.sig?channel=stable',
+      );
+    });
+
+    test('appends .sig when the manifest URL has no .json suffix', () {
+      expect(
+        signatureUrlFor('https://updates.test/manifest'),
+        'https://updates.test/manifest.sig',
+      );
+    });
+  });
 
   group('verifyManifestSignature', () {
     test('accepts a valid Ed25519 signature', () async {

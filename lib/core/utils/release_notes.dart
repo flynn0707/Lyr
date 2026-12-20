@@ -8,7 +8,6 @@
 String formatReleaseNotes(String markdown) {
   final lines = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
   final out = <String>[];
-  var seenContent = false;
 
   for (final raw in lines) {
     final trimmed = raw.trim();
@@ -19,14 +18,10 @@ String formatReleaseNotes(String markdown) {
     if (heading != null) {
       final text = _cleanInline(heading.group(1)!);
       if (text.isEmpty) continue;
-      if (!seenContent &&
-          text.toLowerCase().replaceAll('’', "'") == "what's new") {
-        continue;
-      }
+      if (text.toLowerCase().replaceAll('’', "'") == "what's new") continue;
       if (out.isNotEmpty && out.last.isNotEmpty) out.add('');
       out.add(text);
       out.add('');
-      seenContent = true;
       continue;
     }
 
@@ -36,7 +31,6 @@ String formatReleaseNotes(String markdown) {
     final cleaned = _cleanInline(bullet != null ? bullet.group(1)! : trimmed);
     if (bullet != null) {
       out.add('• $cleaned');
-      seenContent = true;
       continue;
     }
     if (cleaned.isEmpty) {
@@ -44,7 +38,6 @@ String formatReleaseNotes(String markdown) {
       continue;
     }
     out.add(cleaned);
-    seenContent = true;
   }
 
   final result = <String>[];

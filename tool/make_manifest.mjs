@@ -136,11 +136,17 @@ const manifestPath = join(outDir, 'update-manifest.json');
 const signaturePath = join(outDir, 'update-manifest.sig');
 writeFileSync(manifestPath, manifestBytes);
 const signature = sign(null, manifestBytes, privateKey).toString('base64');
-writeFileSync(signaturePath, `${signature}\n`);
+const signatureText = `${signature}\n`;
+writeFileSync(signaturePath, signatureText);
+// Compatibility alias: builds up to 1.0.1 requested `<manifestUrl>.sig`
+// (update-manifest.json.sig). Keep publishing the same signature under that
+// name so those installs can still verify and receive updates.
+writeFileSync(join(outDir, 'update-manifest.json.sig'), signatureText);
 
 checksumLines.push(
   `${createHash('sha256').update(manifestBytes).digest('hex')}  update-manifest.json`,
-  `${createHash('sha256').update(`${signature}\n`).digest('hex')}  update-manifest.sig`,
+  `${createHash('sha256').update(signatureText).digest('hex')}  update-manifest.sig`,
+  `${createHash('sha256').update(signatureText).digest('hex')}  update-manifest.json.sig`,
 );
 writeFileSync(join(outDir, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`);
 

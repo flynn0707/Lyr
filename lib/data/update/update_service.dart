@@ -36,6 +36,17 @@ Future<bool> verifyManifestSignature({
   }
 }
 
+/// URL of the detached Ed25519 signature published beside a manifest:
+/// `.../update-manifest.json` becomes `.../update-manifest.sig`.
+String signatureUrlFor(String manifestUrl) {
+  final uri = Uri.parse(manifestUrl);
+  const manifestSuffix = '.json';
+  final path = uri.path.endsWith(manifestSuffix)
+      ? '${uri.path.substring(0, uri.path.length - manifestSuffix.length)}.sig'
+      : '${uri.path}.sig';
+  return uri.replace(path: path).toString();
+}
+
 /// Downloads `update-manifest.json` together with its detached
 /// `update-manifest.sig`, checks the signature, and only then trusts the
 /// contents. Never relies on the GitHub API, so there are no rate limits.
@@ -60,7 +71,7 @@ class UpdateService {
     if (manifestResponse.statusCode != 200) {
       throw UpdateException('The update server returned ${manifestResponse.statusCode}.');
     }
-    final signatureResponse = await _get('$_manifestUrl.sig', 'text/plain');
+    final signatureResponse = await _get(signatureUrlFor(_manifestUrl), 'text/plain');
     if (signatureResponse.statusCode == 404) {
       throw const UpdateException('The published update is not signed, so it was ignored.');
     }

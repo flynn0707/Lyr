@@ -188,7 +188,7 @@ jobs:
             --apk-dir build/app/outputs/flutter-apk \
             --out dist
           cp "build/lyr-web-$VERSION.zip" dist/
-          (cd dist && sha256sum *.apk *.zip update-manifest.json update-manifest.sig > SHA256SUMS.txt)
+          (cd dist && sha256sum *.apk *.zip update-manifest.json update-manifest.sig update-manifest.json.sig > SHA256SUMS.txt)
           ls -lh dist
 
       - name: Publish GitHub release

@@ -146,7 +146,7 @@ Running the workflow manually from `main` does the same using the version curren
 ## What the app does
 
 1. **When it checks.** On launch (after a short silent check) and whenever you tap **Check** in Settings → Updates. Automatic checks are rate-limited to once every 24 hours (`AppConfig.updateCheckInterval`). The web build reports "Updates are delivered automatically on the web."
-2. **How it checks.** `GET <manifestUrl>` and `GET <manifestUrl>.sig` with `Cache-Control: no-cache`. The URL is the `latest` release asset, so no GitHub API call is made and rate limits don't apply.
+2. **How it checks.** `GET <manifestUrl>` and `GET <signatureUrl>` with `Cache-Control: no-cache`. The manifest URL is the `latest` release asset, so no GitHub API call is made and rate limits don't apply. The signature URL replaces a trailing `.json` with `.sig` (`update-manifest.json` → `update-manifest.sig`); for backwards compatibility with 1.0.0/1.0.1 installs, releases also publish the same signature as `update-manifest.json.sig`.
 3. **Verification.** `verifyManifestSignature` (Ed25519, `package:cryptography`) runs over the raw manifest bytes **before** the JSON is parsed. Invalid/missing/malformed signatures, wrong keys, or any edited byte → the update is ignored with an error.
 4. **Decision.** If `versionCode > currentVersionCode`, the update is offered in a dialog showing the version, notes and an install button; "Skip this version" is remembered locally.
 5. **Download.** `deviceAbis()` (from `Build.SUPPORTED_ABIS`) picks the matching asset: exact ABI first, then `universal`, otherwise an error. Progress is streamed to `.../updates/lyr-<version>-<abi>.apk.part`, then the SHA-256 of the file is compared to the signed manifest. A mismatch deletes the file and aborts.
@@ -178,7 +178,7 @@ Running the workflow manually from `main` does the same using the version curren
 }
 ```
 
-`update-manifest.sig` is the base64 Ed25519 signature of those bytes plus a newline.
+`update-manifest.sig` is the base64 Ed25519 signature of those bytes plus a newline. Releases also include `update-manifest.json.sig` with identical contents for 1.0.0/1.0.1 builds that appended `.sig` to the full manifest URL.
 
 ## Security notes & key rotation
 

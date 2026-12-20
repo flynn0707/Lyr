@@ -27,6 +27,26 @@ void main() {
       );
     });
 
+    test('drops What\'s new even when an intro line comes first', () {
+      const source = '''
+# Lyr 1.0.2
+
+Short intro.
+
+## What's new
+
+- One change.
+
+## Fixes
+
+- One fix.
+''';
+      expect(
+        formatReleaseNotes(source),
+        'Short intro.\n\n• One change.\n\nFixes\n\n• One fix.',
+      );
+    });
+
     test('keeps a leading heading other than What\'s new', () {
       expect(
         formatReleaseNotes('# Lyr 2.0.0\n\n## Highlights\n\n- One\n'),
