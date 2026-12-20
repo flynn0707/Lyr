@@ -430,12 +430,22 @@ class SaavnSource extends ContentSource {
     );
   }
 
+  /// Upstream playlist/chart subtitles sometimes carry the service's own
+  /// name (for example "JioSaavn"). The UI must not expose upstream source
+  /// names, so such subtitles are dropped.
+  static final RegExp _upstreamSourceName = RegExp(
+    r'jiosaavn|saavn|youtube',
+    caseSensitive: false,
+  );
+
   /// Converts a chart or playlist entry into a [MusicCollection].
   static MusicCollection? playlistFromJson(Map<String, dynamic> json) {
     final id = (json['id'] ?? '').toString().trim();
     final title = _decodeHtml((json['title'] ?? json['name'] ?? '').toString()).trim();
     if (id.isEmpty || title.isEmpty) return null;
-    final subtitle = _decodeHtml((json['subtitle'] ?? json['description'] ?? '').toString()).trim();
+    final rawSubtitle =
+        _decodeHtml((json['subtitle'] ?? json['description'] ?? '').toString()).trim();
+    final subtitle = _upstreamSourceName.hasMatch(rawSubtitle) ? '' : rawSubtitle;
     final year = (json['year'] ?? '').toString().trim();
     return MusicCollection(
       id: id,

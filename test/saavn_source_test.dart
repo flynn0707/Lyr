@@ -257,7 +257,7 @@ void main() {
       expect(playlist, isNotNull);
       expect(playlist!.kind, CollectionKind.playlist);
       expect(playlist.title, 'Most Searched Songs - English');
-      expect(playlist.subtitle, 'JioSaavn');
+      expect(playlist.subtitle, '');
       expect(playlist.key, 'saavn:playlist:c1');
       expect(playlist.kindLabel, 'Playlist');
     });
