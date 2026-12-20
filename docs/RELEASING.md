@@ -152,8 +152,8 @@ Running the workflow manually from `main` does the same using the version curren
 5. **Download.** `deviceAbis()` (from `Build.SUPPORTED_ABIS`) picks the matching asset: exact ABI first, then `universal`, otherwise an error. Progress is streamed to `.../updates/lyr-<version>-<abi>.apk.part`, then the SHA-256 of the file is compared to the signed manifest. A mismatch deletes the file and aborts.
 6. **Install.** The path is sent over `MethodChannel('app.lyr/updater')` to `MainActivity.installApk(...)`:
    - if "Install unknown apps" isn't granted, Dart opens the system settings page for Lyr and asks you to tap Install again;
-   - otherwise Kotlin opens a `PackageInstaller` session (`MODE_FULL_INSTALL`), streams the APK into it, and commits it with a `PendingIntent` targeting `ApkInstallReceiver`.
-7. **Confirmation.** Android's own installer screen appears and updates the app in place (same application id + same signing key). The user's data stays intact.
+   - otherwise Kotlin opens a `PackageInstaller` session (`MODE_FULL_INSTALL`), streams the APK into it, and commits it with a `PendingIntent` targeting `ApkInstallReceiver`. The system sends `STATUS_PENDING_USER_ACTION` with the confirmation activity in `Intent.EXTRA_INTENT`; `ApkInstallReceiver` launches it with `FLAG_ACTIVITY_NEW_TASK` (Android does not open that screen on its own).
+7. **Confirmation.** Android's installer confirmation screen (started by `ApkInstallReceiver`) appears and updates the app in place (same application id + same signing key). The user's data stays intact.
 
 ### Manifest format
 
