@@ -14,6 +14,18 @@ git push --follow-tags               # -> Release workflow builds, signs and pub
 
 Pushing a `v*` tag (or running **Actions → Release → Run workflow** from `main`) triggers `.github/workflows/release.yml`.
 
+## Current configuration (flynn0707/Lyr)
+
+The update channel is already configured in this repository:
+
+- **Manifest URL baked into the APK:** `https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json` — the default of `AppConfig.updateManifestUrl`; `--dart-define=UPDATE_MANIFEST_URL=...` overrides it.
+- **GitHub secrets set:** `UPDATE_SIGNING_KEY`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+- **Update-signing key (Ed25519):** private key in `.secrets/update-signing-key.pem` (base64 copy `.secrets/update-signing-key.pem.base64.txt`); the matching public key `pEDWODcckW/pn/DeBVWOl+4gTfY57bBe9/Wq+TG5ep8=` is embedded in `lib/config/app_config.dart`.
+- **Android release keystore:** `.secrets/lyr-release.jks`, alias `lyr`; base64 copy `.secrets/lyr-release.jks.base64.txt`; passwords in `.secrets/android-signing.txt`. `android/key.properties` points local builds at it (`storeFile=../../.secrets/lyr-release.jks`).
+- **Workflows:** `ci.yml`, `release.yml` and `pages.yml` pin Flutter **3.41.9** so CI matches local builds.
+
+All of `.secrets/` and `android/key.properties` are git-ignored. **Back them up somewhere safe** — losing the keystore or its passwords means existing installs can no longer update in place, and losing the update-signing key means you cannot sign manifests that existing installs accept.
+
 ## One-time setup
 
 ### 1. Push the repo to GitHub
@@ -55,7 +67,9 @@ Back up the private key somewhere safe. If you lose it, you cannot sign updates 
 
 ### 3. Android APK signing keystore
 
-Every APK update must be signed with the **same key** as the installed app; otherwise Android refuses to install it. Create a keystore once:
+Every APK update must be signed with the **same key** as the installed app; otherwise Android refuses to install it. For this repo the keystore has already been created at `.secrets/lyr-release.jks` (alias `lyr`, valid 10000 days) and the four signing secrets are set; the generic steps below are kept for reference or a fresh fork.
+
+Create a keystore once:
 
 ```bash
 keytool -genkeypair -v -keystore lyr-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lyr

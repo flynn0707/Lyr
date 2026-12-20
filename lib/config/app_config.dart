@@ -13,11 +13,11 @@ class AppConfig {
   static const String androidPackage = 'app.lyr.player';
 
   // ---- Updates -------------------------------------------------------------
-  // Release workflow builds pass UPDATE_MANIFEST_URL pointing at the repo's
-  // latest GitHub release asset. Without it the placeholder below disables
-  // the update check.
+  // The signed update manifest published with every GitHub Release of this
+  // repository. Release workflow builds pass UPDATE_MANIFEST_URL explicitly;
+  // the default keeps locally built release APKs on the same update channel.
   static const String defaultUpdateManifestUrl =
-      'https://github.com/OWNER/REPO/releases/latest/download/update-manifest.json';
+      'https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json';
   static const String updateManifestUrl = String.fromEnvironment(
     'UPDATE_MANIFEST_URL',
     defaultValue: defaultUpdateManifestUrl,

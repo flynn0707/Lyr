@@ -33,7 +33,7 @@ No accounts. No analytics. No tracking. Library, playlists, history and settings
 
 ## Quick start
 
-Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android builds. Node 20+ is only needed for the release tooling.
+Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android builds. Node 20+ is only needed for the release tooling. The GitHub workflows pin Flutter **3.41.9** so CI, releases and local builds use the same toolchain.
 
 ```bash
 flutter pub get
@@ -50,7 +50,7 @@ flutter build web --release            # -> build/web
 flutter build apk --release            # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Without `android/key.properties` the APK is signed with the debug key (fine for local testing; the release workflow never publishes debug-signed builds).
+On this machine `android/key.properties` points at the release keystore in `.secrets/lyr-release.jks` (alias `lyr`; passwords in `.secrets/android-signing.txt`), so `flutter build apk --release` is signed with the release key. Without `android/key.properties` the APK falls back to the debug key (fine for local testing; the release workflow never publishes debug-signed builds). Keep `.secrets/` backed up: every future update must be signed with the same key to install over an existing install.
 
 ### First-time Android setup on this machine
 
@@ -107,7 +107,7 @@ State is plain `ChangeNotifier` + `ListenableBuilder` with an `AppScope` `Inheri
 Opentune-style daily update checks, but without GitHub API rate limits or page scraping:
 
 1. **Build & sign (CI).** Pushing a tag like `v1.1.0` (or running the *Release* workflow) runs analyze + tests, builds signed per-ABI + universal APKs and the web build, writes `update-manifest.json`, signs it with an **Ed25519** key stored only in GitHub Secrets (`update-manifest.sig`), and publishes a GitHub Release with `SHA256SUMS.txt`.
-2. **Check (app).** Once a day (and on demand from Settings) the Android app fetches `update-manifest.json` and `update-manifest.sig` from the latest GitHub Release asset URL — static files, no API, no rate limits — and verifies the signature **before trusting any field**.
+2. **Check (app).** Once a day (and on demand from Settings) the Android app fetches `update-manifest.json` and `update-manifest.sig` from `https://github.com/flynn0707/Lyr/releases/latest/download/` (the default baked into `AppConfig.updateManifestUrl`) — static files, no API, no rate limits — and verifies the signature **before trusting any field**.
 3. **Download & verify.** If `versionCode` is newer, the app picks the asset matching the phone's ABI (falling back to `universal`), streams it to app storage, and checks the file's SHA-256 against the signed manifest.
 4. **Install.** The APK path is passed to a small Kotlin `MethodChannel` that commits a `PackageInstaller` session. Android shows its own confirmation, and only installs it because it is signed with the same release key as the installed app.
 
@@ -115,7 +115,7 @@ On the web there is nothing to install: the deployed site is always the latest v
 
 Step-by-step setup (keys, GitHub secrets, cutting a release, key rotation) is in **[docs/RELEASING.md](docs/RELEASING.md)**.
 
-> **This workspace already contains a generated update-signing key pair** in `.secrets/` (git-ignored). Add its base64 copy as the GitHub secret `UPDATE_SIGNING_KEY`; the matching public key is already embedded in `lib/config/app_config.dart`.
+> **Update channel configured for this repo.** `AppConfig.updateManifestUrl` defaults to `https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json`, the GitHub secrets (`UPDATE_SIGNING_KEY`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) are set, and the release keystore lives in `.secrets/lyr-release.jks` (base64 copy in `.secrets/lyr-release.jks.base64.txt`, credentials in `.secrets/android-signing.txt`; all git-ignored). The Ed25519 update-signing key in `.secrets/` matches the public key embedded in `lib/config/app_config.dart`.
 
 ---
 

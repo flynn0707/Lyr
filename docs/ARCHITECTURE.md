@@ -110,7 +110,7 @@ app UpdateInstaller (io)   picks ABI asset (exact match, else universal), stream
 MainActivity.kt            PackageInstaller session (MODE_FULL_INSTALL) + PendingIntent
 ```
 
-- The manifest URL is a compile-time define (`UPDATE_MANIFEST_URL`), defaulting to the placeholder in `AppConfig`. Release builds point it at `https://github.com/<owner>/<repo>/releases/latest/download/update-manifest.json`, a static asset URL with no API rate limit.
+- The manifest URL is a compile-time define (`UPDATE_MANIFEST_URL`) whose default in `AppConfig` is `https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json` (the release workflow passes the same URL explicitly), a static asset URL with no API rate limit. Override it with `--dart-define=UPDATE_MANIFEST_URL=...` for forks or test channels.
 - The manifest signature is checked **before** JSON parsing. A tampered manifest, wrong key, missing signature file or malformed signature all surface as `UpdateException`s and nothing is downloaded.
 - The update endpoint is **not** used on web (`UpdateInstaller.isSupported == false`); the web app is updated by redeploying.
 - Patching/GitHub Actions details: [RELEASING.md](RELEASING.md).
