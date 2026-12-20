@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/release_notes.dart';
 import '../../state/app_services.dart';
 import '../../state/update_controller.dart';
 
@@ -32,6 +33,7 @@ Future<void> showUpdateDialog(BuildContext context, AppServices services) {
       builder: (context, _) {
         final updates = services.updates;
         final info = updates.update;
+        final notes = info == null ? '' : formatReleaseNotes(info.releaseNotes);
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final busy = updates.isBusy;
@@ -52,9 +54,7 @@ Future<void> showUpdateDialog(BuildContext context, AppServices services) {
                   Text("What's new", style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text(
-                    info.releaseNotes.trim().isEmpty
-                        ? 'Bug fixes and improvements.'
-                        : info.releaseNotes.trim(),
+                    notes.isEmpty ? 'Bug fixes and improvements.' : notes,
                     style: theme.textTheme.bodyMedium,
                   ),
                 ],
