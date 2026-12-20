@@ -106,7 +106,7 @@ State is plain `ChangeNotifier` + `ListenableBuilder` with an `AppScope` `Inheri
 
 Opentune-style daily update checks, but without GitHub API rate limits or page scraping:
 
-1. **Build & sign (CI).** Pushing a tag like `v1.1.0` (or running the *Release* workflow) runs analyze + tests, builds signed per-ABI + universal APKs and the web build, writes `update-manifest.json`, signs it with an **Ed25519** key stored only in GitHub Secrets (`update-manifest.sig`), and publishes a GitHub Release with `SHA256SUMS.txt`.
+1. **Build & sign (CI).** Pushing a tag like `v1.1.0` (or running the *Release* workflow) runs analyze + tests, builds signed per-ABI + universal APKs (all with the same `versionCode`) and the web build, writes `update-manifest.json`, signs it with an **Ed25519** key stored only in GitHub Secrets (`update-manifest.sig`), and publishes a GitHub Release with `SHA256SUMS.txt`.
 2. **Check (app).** Once a day (and on demand from Settings) the Android app fetches `update-manifest.json` and `update-manifest.sig` from `https://github.com/flynn0707/Lyr/releases/latest/download/` (the default baked into `AppConfig.updateManifestUrl`) — static files, no API, no rate limits — and verifies the signature **before trusting any field**.
 3. **Download & verify.** If `versionCode` is newer, the app picks the asset matching the phone's ABI (falling back to `universal`), streams it to app storage, and checks the file's SHA-256 against the signed manifest.
 4. **Install.** The APK path is passed to a small Kotlin `MethodChannel` that commits a `PackageInstaller` session. Android shows its own confirmation, and only installs it because it is signed with the same release key as the installed app.

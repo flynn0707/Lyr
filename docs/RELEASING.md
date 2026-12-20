@@ -135,8 +135,8 @@ Enable **Settings → Pages → Source: GitHub Actions**. `.github/workflows/pag
 4. **Watch the Release workflow.** It will:
    - check that the tag matches `pubspec.yaml` and that the notes file exists;
    - run `flutter pub get`, `flutter analyze`, `flutter test`;
-   - build signed APKs: `arm64-v8a`, `armeabi-v7a`, `x86_64` (`--split-per-abi`) and a `universal` fallback;
-   - verify every APK with `apksigner` and print its certificate;
+   - build signed APKs: `arm64-v8a`, `armeabi-v7a`, `x86_64` (each with `flutter build apk --release --target-platform …` so every APK keeps the same pubspec `versionCode`) and a `universal` fallback;
+   - verify every APK with `apksigner`, check that its `versionCode` equals the pubspec build number, and confirm each per-ABI APK contains only its own Flutter engine;
    - build the web app and zip it;
    - run `tool/make_manifest.mjs`, which copies + renames the APKs into `dist/`, hashes them, writes **`update-manifest.json`**, signs its exact bytes into **`update-manifest.sig`**, and writes `SHA256SUMS.txt`;
    - create the GitHub Release `v1.1.0` with all assets (`gh release create`), or upload/replace them if the release already exists.
@@ -185,11 +185,16 @@ Running the workflow manually from `main` does the same using the version curren
 - **Two independent trust layers:** the Ed25519 manifest signature (proves the update metadata and APK hashes come from you) and Android's APK signature (proves the APK comes from the same developer as the installed app). Both must pass.
 - **Rotating the manifest signing key** only requires shipping a new app build with the new public key configured; existing installs keep checking the manifest as long as the old key signs it. To switch safely: sign the release that introduces the new public key with the old key, then start using the new key from the following release.
 - **Losing the Android keystore** means existing users cannot update in place; they would have to uninstall and reinstall. Never commit `*.jks` / `android/key.properties` (both are git-ignored).
-- **Version codes** must strictly increase for the updater to offer an update. `tool/bump_version.mjs` enforces this.
+- **Version codes** must strictly increase for the updater to offer an update. `tool/bump_version.mjs` enforces this. Never build release APKs with `flutter build apk --split-per-abi`: Flutter adds ABI offsets (armeabi-v7a `+1000`, arm64-v8a `+2000`, x86_64 `+4000`) to each split APK's `versionCode`, so an installed arm64 build reports e.g. `2001` while the next manifest says `2` and no update is ever offered. The release workflow builds each ABI with `--target-platform` and fails if any APK's `versionCode` differs from the pubspec build number.
 - **Manual dry-run of the manifest step** (no publishing):
 
   ```bash
-  # after a local `flutter build apk --release --split-per-abi` and `flutter build apk --release`
+  # per-ABI builds (same versionCode) plus universal
+  for entry in arm64-v8a:android-arm64 armeabi-v7a:android-arm x86_64:android-x64; do
+    flutter build apk --release --target-platform "${entry##*:}"
+    mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/app-${entry%%:*}-release.apk"
+  done
+  flutter build apk --release
   node tool/make_manifest.mjs --tag v1.0.0 --repo owner/repo --notes docs/releases/1.0.0.md --key .secrets/update-signing-key.pem --out dist
   cat dist/update-manifest.json
   dart run tool/verify_manifest.dart dist     # checks the signature with the key embedded in the app

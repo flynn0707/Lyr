@@ -73,7 +73,10 @@ if (process.env.UPDATE_SIGNING_KEY) {
   );
 }
 
-// ---- Locate APKs produced by `flutter build apk --release [--split-per-abi]`.
+// ---- Locate APKs built per ABI with --target-platform (e.g.
+// app-arm64-v8a-release.apk) plus the universal app-release.apk. Do NOT build
+// with `--split-per-abi`: Flutter adds ABI offsets (1000/2000/4000) to those
+// APKs' versionCodes, which breaks the updater's versionCode comparison.
 const abiBySuffix = {
   'arm64-v8a': 'arm64-v8a',
   'armeabi-v7a': 'armeabi-v7a',

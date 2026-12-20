@@ -111,6 +111,7 @@ MainActivity.kt            PackageInstaller session (MODE_FULL_INSTALL) + Pendin
 ```
 
 - The manifest URL is a compile-time define (`UPDATE_MANIFEST_URL`) whose default in `AppConfig` is `https://github.com/flynn0707/Lyr/releases/latest/download/update-manifest.json` (the release workflow passes the same URL explicitly), a static asset URL with no API rate limit. Override it with `--dart-define=UPDATE_MANIFEST_URL=...` for forks or test channels.
+- Per-ABI release APKs are built individually with `flutter build apk --release --target-platform …` rather than `--split-per-abi`. Flutter's ABI split feature offsets each APK's `versionCode` (armeabi-v7a `+1000`, arm64-v8a `+2000`, x86_64 `+4000`), which would make the installed split build (`2001`) appear newer than the next manifest (`2`) and silently suppress updates. The release workflow checks every APK's `versionCode` against the pubspec build number and rejects split-offset builds.
 - The manifest signature is checked **before** JSON parsing. A tampered manifest, wrong key, missing signature file or malformed signature all surface as `UpdateException`s and nothing is downloaded.
 - The update endpoint is **not** used on web (`UpdateInstaller.isSupported == false`); the web app is updated by redeploying.
 - Patching/GitHub Actions details: [RELEASING.md](RELEASING.md).

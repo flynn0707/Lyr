@@ -36,10 +36,12 @@ jobs:
         name: Read version from pubspec
         run: |
           version="$(sed -n 's/^version: *\([0-9][0-9.]*\)+\([0-9][0-9]*\).*/\1/p' pubspec.yaml | head -n1)"
-          test -n "$version" || { echo "::error::Could not read version from pubspec.yaml"; exit 1; }
+          build="$(sed -n 's/^version: *\([0-9][0-9.]*\)+\([0-9][0-9]*\).*/\2/p' pubspec.yaml | head -n1)"
+          test -n "$version" -a -n "$build" || { echo "::error::Could not read version from pubspec.yaml"; exit 1; }
           echo "name=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "Releasing $version"
+          echo "Releasing $version ($build)"
 
       - name: Check tag and release notes
         env:
@@ -103,14 +105,28 @@ jobs:
           if [ -n "${UPDATE_KEY:-}" ]; then
             defines="$defines --dart-define=UPDATE_PUBLIC_KEY=$UPDATE_KEY"
           fi
-          # One APK per processor type plus a universal fallback.
-          flutter build apk --release --split-per-abi $defines
+          out=build/app/outputs/flutter-apk
+          # Build each ABI separately with --target-platform instead of
+          # --split-per-abi. Flutter's ABI splits add 1000/2000/4000 to the
+          # versionCode, so the installed app (e.g. 2001) would appear newer
+          # than the next manifest (e.g. 2) and never offer the update.
+          # --target-platform keeps the pubspec build number as versionCode.
+          for entry in "arm64-v8a:android-arm64" "armeabi-v7a:android-arm" "x86_64:android-x64"; do
+            abi="${entry%%:*}"
+            platform="${entry##*:}"
+            flutter build apk --release --target-platform "$platform" $defines
+            mv "$out/app-release.apk" "$out/app-$abi-release.apk"
+          done
+          # Universal fallback for any device without an exact ABI match.
           flutter build apk --release $defines
 
-      - name: Verify APK signing certificates
+      - name: Verify APK signing certificates and version codes
+        env:
+          EXPECTED_BUILD: ${{ steps.version.outputs.build }}
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n1)"
           for apk in build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
                      build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
                      build/app/outputs/flutter-apk/app-x86_64-release.apk \
@@ -118,6 +134,27 @@ jobs:
             echo "== $apk"
             test -f "$apk" || { echo "::error::Missing $apk"; exit 1; }
             "$APKSIGNER" verify --print-certs "$apk" | grep -E 'certificate DN|SHA-256 digest'
+            code="$("$AAPT" dump badging "$apk" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p" | head -n1)"
+            if [ "$code" != "$EXPECTED_BUILD" ]; then
+              echo "::error::$apk has versionCode '$code' but pubspec build number is $EXPECTED_BUILD. The updater compares against the pubspec build number, so ABI split offsets must not be used."
+              exit 1
+            fi
+            echo "versionCode $code"
+            case "$apk" in
+              *arm64-v8a*) abi=arm64-v8a ;;
+              *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
+              *) abi='' ;;
+            esac
+            if [ -n "$abi" ]; then
+              count="$(unzip -Z1 "$apk" 'lib/*/libflutter.so' | wc -l)"
+              engine="$(unzip -Z1 "$apk" 'lib/*/libflutter.so')"
+              echo "libflutter.so: $engine"
+              if [ "$count" -ne 1 ] || [ "$engine" != "lib/$abi/libflutter.so" ]; then
+                echo "::error::$apk is not a pure $abi APK (expected only lib/$abi/libflutter.so)"
+                exit 1
+              fi
+            fi
           done
 
       - name: Build web
