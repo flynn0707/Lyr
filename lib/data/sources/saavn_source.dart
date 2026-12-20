@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../config/app_config.dart';
 import '../../models/music_collection.dart';
 import '../../models/track.dart';
+import '../services/youtube_audio_service.dart';
 import 'content_source.dart';
 
 /// Songs, albums, charts and playlists from JioSaavn, reached through a
@@ -15,14 +16,22 @@ import 'content_source.dart';
 /// The mirror is only a catalogue proxy: nothing is hosted by Lyr, and the
 /// usual rules of the streaming service apply to what you listen to.
 class SaavnSource extends ContentSource {
-  SaavnSource({http.Client? client, String? baseUrl, String? fallbackBaseUrl})
-      : _client = client ?? http.Client(),
+  SaavnSource({
+    http.Client? client,
+    String? baseUrl,
+    String? fallbackBaseUrl,
+    YouTubeAudioService? youtube,
+  })  : _client = client ?? http.Client(),
         _baseUrl = _trimSlash(baseUrl ?? AppConfig.saavnApiBase),
-        _fallbackBaseUrl = _trimSlash(fallbackBaseUrl ?? AppConfig.saavnFallbackApiBase);
+        _fallbackBaseUrl = _trimSlash(fallbackBaseUrl ?? AppConfig.saavnFallbackApiBase),
+        _youtube = youtube ?? YouTubeAudioService(),
+        _ownsYouTube = youtube == null;
 
   final http.Client _client;
   final String _baseUrl;
   final String _fallbackBaseUrl;
+  final YouTubeAudioService _youtube;
+  final bool _ownsYouTube;
 
   static String _trimSlash(String value) =>
       value.endsWith('/') ? value.substring(0, value.length - 1) : value;
@@ -117,9 +126,35 @@ class SaavnSource extends ContentSource {
     }
 
     if (sections.isEmpty) {
-      throw const SourceException('JioSaavn music is unavailable right now.');
+      final youtubeSections = await _youtubeHomeSections();
+      if (youtubeSections.isNotEmpty) return youtubeSections;
+      throw const SourceException(
+        'Music is unavailable right now: JioSaavn and the YouTube fallback both failed.',
+      );
     }
     return sections;
+  }
+
+  /// Builds Home shelves from YouTube search when JioSaavn is down. Each
+  /// shelf keeps its name with a `· YouTube` suffix so it is clear where the
+  /// music came from.
+  Future<List<HomeSection>> _youtubeHomeSections() async {
+    final results = await Future.wait(_homeShelfQueries.map((shelf) async {
+      try {
+        final videos = await _youtube.search(shelf.query, limit: 12);
+        return (
+          title: shelf.title,
+          tracks: _dedupeForShelf([for (final video in videos) video.toTrack()]),
+        );
+      } catch (_) {
+        return (title: shelf.title, tracks: const <Track>[]);
+      }
+    }));
+    return [
+      for (final result in results)
+        if (result.tracks.isNotEmpty)
+          HomeSection(title: '${result.title} · YouTube', tracks: result.tracks),
+    ];
   }
 
   /// Completes trending song entries (which arrive without `downloadUrl`) by
@@ -185,8 +220,36 @@ class SaavnSource extends ContentSource {
       }
     }();
 
-    final songs = await songsFuture;
+    List<Track> songs = const [];
+    var saavnFailed = false;
+    try {
+      songs = await songsFuture;
+    } catch (_) {
+      saavnFailed = true;
+    }
     final albums = await albumsFuture;
+
+    // JioSaavn failed or returned no songs: fall back to YouTube results.
+    if (saavnFailed || songs.isEmpty) {
+      try {
+        final videos = await _youtube.search(trimmed, limit: 20);
+        final youtubeTracks = [for (final video in videos) video.toTrack()];
+        if (youtubeTracks.isNotEmpty) {
+          return [
+            SearchGroup(title: 'Songs · YouTube', tracks: youtubeTracks),
+            if (albums.isNotEmpty) SearchGroup(title: 'Albums', collections: albums),
+          ];
+        }
+      } catch (_) {
+        // The YouTube fallback is unavailable too; handled below.
+      }
+      if (saavnFailed && albums.isEmpty) {
+        throw const SourceException(
+          'Music search is unavailable right now: JioSaavn and the YouTube fallback both failed.',
+        );
+      }
+    }
+
     return [
       if (songs.isNotEmpty) SearchGroup(title: 'Songs', tracks: songs),
       if (albums.isNotEmpty) SearchGroup(title: 'Albums', collections: albums),
@@ -521,5 +584,6 @@ class SaavnSource extends ContentSource {
   @override
   void dispose() {
     _client.close();
+    if (_ownsYouTube) _youtube.dispose();
   }
 }

@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/services/lyrics_service.dart';
+import '../data/services/youtube_audio_service.dart';
 import '../data/sources/local_files_source.dart';
 import '../data/sources/podcast_source.dart';
 import '../data/sources/radio_browser_source.dart';
@@ -33,6 +34,7 @@ class AppServices {
     required this.updates,
     required this.equalizer,
     required this.downloads,
+    required this.youtube,
   });
 
   final SharedPreferences prefs;
@@ -50,6 +52,7 @@ class AppServices {
   final UpdateController updates;
   final EqualizerController equalizer;
   final DownloadController downloads;
+  final YouTubeAudioService youtube;
 
   /// Opens the file picker, stores the chosen audio files and adds them to
   /// the library. Returns how many files were added.
@@ -69,5 +72,6 @@ class AppServices {
     lyrics.dispose();
     library.dispose();
     sources.disposeAll();
+    youtube.dispose();
   }
 }

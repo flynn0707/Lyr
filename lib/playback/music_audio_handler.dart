@@ -21,12 +21,19 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Optional hook (set by the app) to refresh expiring stream URLs.
   Future<Track> Function(Track track)? trackResolver;
 
+  /// Optional last-resort hook. When a track fails to load and its source
+  /// supports it (JioSaavn), this returns a playable replacement track (the
+  /// same song found on YouTube) that is swapped in without stopping the queue.
+  Future<Track?> Function(Track track)? fallbackResolver;
+
   final List<Track> _tracks = [];
   PlayOrder? _order;
   RepeatMode _repeat = RepeatMode.off;
   bool _shuffle = false;
   bool _hasLoadedSource = false;
   bool _disposed = false;
+  bool _fallbackInProgress = false;
+  String? _fallbackTriedTrackId;
   int _loadGeneration = 0;
   Duration _pendingResume = Duration.zero;
   DateTime _lastPositionBroadcast = DateTime.fromMillisecondsSinceEpoch(0);
@@ -79,8 +86,13 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
       (_) => _broadcastState(),
       onError: (Object error, StackTrace stackTrace) {
         if (_disposed) return;
-        errorNotifier.value = _friendlyError(error);
-        _broadcastState();
+        final track = currentTrack;
+        if (track != null && _hasLoadedSource) {
+          _handleLoadFailure(_loadGeneration, track, error);
+        } else {
+          errorNotifier.value = _friendlyError(error);
+          _broadcastState();
+        }
       },
     ));
   }
@@ -162,6 +174,8 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     shuffleNotifier.value = shuffle;
     _pendingResume = startPosition ?? Duration.zero;
     _hasLoadedSource = false;
+    _fallbackTriedTrackId = null;
+    _fallbackInProgress = false;
     _indexChanged();
     await _loadCurrent(autoPlay: true, startAt: _pendingResume);
   }
@@ -177,10 +191,9 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     if (resolver != null) {
       try {
         track = await resolver(track);
-      } catch (_) {
+      } catch (error) {
         if (generation == _loadGeneration && !_disposed) {
-          errorNotifier.value = 'Could not prepare "${track.title}" for playback.';
-          _broadcastState();
+          _handleLoadFailure(generation, _tracks[index], error);
         }
         return;
       }
@@ -209,17 +222,78 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
       if (autoPlay) _startPlayback(generation);
     } catch (error) {
       if (generation != _loadGeneration || _disposed) return;
-      _hasLoadedSource = false;
-      errorNotifier.value = _friendlyError(error);
-      _broadcastState();
+      _handleLoadFailure(generation, track, error);
     }
+  }
+
+  /// Called whenever loading or playing a track fails. JioSaavn tracks get
+  /// one chance to continue through the YouTube fallback; everything else (or
+  /// a failed fallback) reports the error as usual.
+  void _handleLoadFailure(int generation, Track failedTrack, Object error) {
+    if (_disposed || generation != _loadGeneration || _fallbackInProgress) return;
+    final fallback = fallbackResolver;
+    if (fallback != null &&
+        failedTrack.sourceId == 'saavn' &&
+        _fallbackTriedTrackId != failedTrack.id) {
+      _fallbackTriedTrackId = failedTrack.id;
+      _fallbackInProgress = true;
+      _hasLoadedSource = false;
+      errorNotifier.value = null;
+      _broadcastState();
+      unawaited(_tryFallback(fallback, failedTrack, generation));
+      return;
+    }
+    _hasLoadedSource = false;
+    errorNotifier.value = _friendlyError(error);
+    _broadcastState();
+  }
+
+  Future<void> _tryFallback(
+    Future<Track?> Function(Track track) fallback,
+    Track failedTrack,
+    int generation,
+  ) async {
+    Track? replacement;
+    try {
+      replacement = await fallback(failedTrack);
+    } catch (_) {
+      replacement = null;
+    }
+    if (_disposed || generation != _loadGeneration) {
+      _fallbackInProgress = false;
+      return;
+    }
+
+    final index = _order?.currentIndex ?? -1;
+    final canSwap = replacement != null &&
+        replacement.uri.isNotEmpty &&
+        index >= 0 &&
+        index < _tracks.length &&
+        _tracks[index].id == failedTrack.id;
+    _fallbackInProgress = false;
+    if (!canSwap) {
+      _hasLoadedSource = false;
+      errorNotifier.value =
+          'Could not play "${failedTrack.title}", and no YouTube audio fallback was found.';
+      _broadcastState();
+      return;
+    }
+
+    _tracks[index] = replacement;
+    errorNotifier.value = null;
+    await _loadCurrent(autoPlay: true, startAt: Duration.zero);
   }
 
   void _startPlayback(int generation) {
     unawaited(_player.play().catchError((Object error) {
       if (!_disposed && generation == _loadGeneration) {
-        errorNotifier.value = _friendlyError(error);
-        _broadcastState();
+        final track = currentTrack;
+        if (track != null) {
+          _handleLoadFailure(generation, track, error);
+        } else {
+          errorNotifier.value = _friendlyError(error);
+          _broadcastState();
+        }
       }
     }));
   }
@@ -270,6 +344,8 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     shuffleNotifier.value = false;
     _pendingResume = position;
     _hasLoadedSource = false;
+    _fallbackTriedTrackId = null;
+    _fallbackInProgress = false;
     indexNotifier.value = start;
     _syncQueue();
     mediaItem.add(_tracks[start].toMediaItem());
@@ -325,6 +401,7 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     final wasActive = _player.playing || _player.processingState == ProcessingState.completed;
     order.setCurrent(next);
     _indexChanged();
+    _fallbackInProgress = false;
     await _loadCurrent(autoPlay: wasActive, startAt: Duration.zero);
   }
 
@@ -345,6 +422,7 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     final wasActive = _player.playing || _player.processingState == ProcessingState.completed;
     order.setCurrent(previous);
     _indexChanged();
+    _fallbackInProgress = false;
     await _loadCurrent(autoPlay: wasActive, startAt: Duration.zero);
   }
 
@@ -355,6 +433,7 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     if (index == order.currentIndex && _hasLoadedSource) return;
     order.setCurrent(index);
     _indexChanged();
+    _fallbackInProgress = false;
     await _loadCurrent(autoPlay: true, startAt: Duration.zero);
   }
 

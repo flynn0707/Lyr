@@ -40,13 +40,31 @@ class AppConfig {
   // ---- JioSaavn music (community REST mirrors, CORS enabled) ---------------
   // The primary mirror serves home modules, search, albums and playlists. The
   // fallback mirror is used when the primary is down and can refresh stream
-  // URLs by song id. Override the primary with:
+  // URLs by song id. Override either with:
   //   --dart-define=SAAVN_API_BASE=https://your-mirror.example
+  //   --dart-define=SAAVN_FALLBACK_API_BASE=https://your-mirror.example
   static const String saavnApiBase = String.fromEnvironment(
     'SAAVN_API_BASE',
     defaultValue: 'https://jiosaavn-api-privatecvc2.vercel.app',
   );
-  static const String saavnFallbackApiBase = 'https://saavn.sumit.co/api';
+  static const String saavnFallbackApiBase = String.fromEnvironment(
+    'SAAVN_FALLBACK_API_BASE',
+    defaultValue: 'https://saavn.sumit.co/api',
+  );
+
+  // ---- YouTube audio fallback --------------------------------------------
+  // Used when JioSaavn fails (playback, home shelves or search). Android talks
+  // to YouTube's InnerTube endpoints directly; the web uses Invidious public
+  // API instances (they send CORS headers). Override the first instance with:
+  //   --dart-define=INVIDIOUS_API_BASE=https://your-invidious.example
+  static const String invidiousApiBase = String.fromEnvironment(
+    'INVIDIOUS_API_BASE',
+    defaultValue: 'https://yt.chocolatemoo53.com',
+  );
+  static const List<String> invidiousFallbackBases = [
+    'https://invidious.private.coffee',
+    'https://iv.datura.network',
+  ];
 
   /// Languages requested for the Home modules (comma separated).
   static const String saavnLanguages = 'hindi,english,punjabi,tamil,telugu';

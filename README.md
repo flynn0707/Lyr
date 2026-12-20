@@ -11,6 +11,7 @@ It is an original, from-scratch Flutter project (not a fork, port or copy of ano
 | Area | What you get |
 | --- | --- |
 | **Music on Home** | Home opens with JioSaavn music (Hindi, English, Punjabi, Tamil, Telugu): **Trending songs**, **Top hits**, **Top charts**, **New albums**, **Playlists for you**, plus **Bollywood hits**, **Punjabi hits**, **Lo-fi & chill** and **English hits** shelves. Open any album, chart or playlist for its songs, search millions of tracks, and stream 320 kbps AAC. Radio, podcasts and local files follow below. |
+| **YouTube fallback** | If JioSaavn fails, music moves to YouTube audio automatically: if the mirrors are down, Home shelves and search results are rebuilt from YouTube (labelled "· YouTube"); if a JioSaavn song fails while playing, the same recording is found on YouTube and swapped in without stopping the queue. |
 | **Local music** | Add audio files from this device. On Android they are copied into app-private storage and stay available offline; in the browser they stay available for the session. |
 | **Live radio** | Top-voted and trending stations, station search, favourite stations — powered by the community [Radio Browser](https://www.radio-browser.info) directory. |
 | **Podcasts** | Search shows via Apple's public podcast directory, subscribe, stream episodes straight from RSS feeds, resume episodes where you stopped and mark finished ones. Download episodes for offline listening (Android) and manage them from Library → Downloads. |
@@ -38,7 +39,7 @@ Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android bu
 flutter pub get
 flutter run -d chrome        # web
 flutter run -d android       # Android device or emulator
-flutter test                 # 117 unit and widget tests
+flutter test                 # 142 unit and widget tests
 flutter analyze              # static analysis
 ```
 
@@ -76,7 +77,7 @@ lib/
     widgets/                            Artwork, TrackTile, ShowCard, EmptyState, ...
   data/
     sources/                            Plugin API + JioSaavn music, Radio, Podcasts, Subsonic, Local files
-    services/lyrics_service.dart        LRCLIB client
+    services/                           LRCLIB lyrics + YouTube audio service (fallback)
     storage/                            sembast database (file on native, IndexedDB on web)
     update/                             Signed manifest client, APK installer
   playback/
@@ -135,6 +136,7 @@ Implement `ContentSource` (see `lib/data/sources/content_source.dart`), register
 - Radio, LRCLIB and the Apple podcast directory send CORS headers, so search and playback work directly from the browser. Some podcast RSS feeds do not allow cross-origin reads; the show page shows a clear message if a feed is blocked.
 - Browser-local audio files use a `blob:` URL that lives until the page is reloaded; after a reload those entries are dropped from the library (the UI explains this on the "On this device" page).
 - JioSaavn is reached through a CORS-enabled community mirror, so songs, albums, charts and playback links work directly from the browser too (audio streams from the Saavn CDN without CORS). If the primary mirror is down, the app falls back to a second mirror (search, albums, playlists) and builds a smaller Home from searches.
+- On the web the YouTube fallback uses Invidious API instances (`AppConfig.invidiousApiBase`, overridable with `--dart-define=INVIDIOUS_API_BASE=...`, plus fallback instances) because YouTube's own endpoints block browser cross-origin calls. Override the Saavn mirrors with `--dart-define=SAAVN_API_BASE=...` and `--dart-define=SAAVN_FALLBACK_API_BASE=...`.
 - Station logos and artwork are loaded with an HTML `<img>` fallback because many stations do not send CORS headers. On an HTTPS site browsers block plain `http://` audio streams (mixed content), so prefer HTTPS stations; the Android app allows both.
 - Your own Subsonic server works in the browser only if the server allows CORS requests from the web app's origin.
 
@@ -154,7 +156,8 @@ The app is called **Lyr** (Dart package `lyr`, Android application id `app.lyr.p
 - Lyr hosts no music. It plays files on your device and streams from sources you choose (Radio Browser stations, podcast RSS feeds, your own server, or a source plugin you add).
 - It is not affiliated with or endorsed by Radio Browser, Apple, LRCLIB, Subsonic, Navidrome or any other service named in the app. Third-party names belong to their owners.
 - **Songs & albums** come from JioSaavn through community-run REST mirrors (`AppConfig.saavnApiBase`, overridable with `--dart-define=SAAVN_API_BASE=...`, plus a fallback mirror). Lyr is not affiliated with JioSaavn, hosts nothing itself, and the mirrors are unofficial so they can change or go offline; streaming is subject to JioSaavn's terms and the copyright law where you live. To ship without this source, remove `SaavnSource` from `lib/bootstrap.dart`.
-- Unofficial stream extraction from **YouTube / YouTube Music** is deliberately **not** included: it breaks YouTube's terms and is fragile. Radio Browser, podcasts, LRCLIB, Subsonic servers and JioSaavn already give Home a music-first catalogue. If you add your own source plugin, you are responsible for complying with that source's terms and local law.
+- **YouTube audio fallback**: when JioSaavn fails, Lyr uses YouTube's audio-only streams (InnerTube directly on Android; CORS-enabled Invidious API instances in the browser). YouTube's Terms of Service do not permit unofficial stream extraction and these endpoints can change or be blocked at any time; use it only where you accept that risk. The fallback is wired in `lib/bootstrap.dart` and `lib/data/sources/saavn_source.dart` — remove `YouTubeAudioService` there to ship without it.
+- Radio Browser, podcasts, LRCLIB and Subsonic servers are the other sources; Home keeps a music-first catalogue through JioSaavn and the YouTube fallback. If you add your own source plugin, you are responsible for complying with that source's terms and local law.
 - No accounts, no analytics, no tracking. The only outbound requests are the ones needed to search/browse/stream from your enabled sources, fetch lyrics and check for updates.
 
 ## More docs

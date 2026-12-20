@@ -39,7 +39,8 @@ Lyr 1.0 is a complete, usable player, but "every feature of a mature open-source
 | Subsonic browsing by album/artist, not just songs | Next | Extend `SubsonicSource` with album/artist pages. |
 | New-release alerts, explicit-content filters, ringtone setting | Later | |
 | Last.fm / ListenBrainz scrobbling, Spotify library sync | Later | Requires user API keys / OAuth. |
-| YouTube / YouTube Music streaming & lossless add-ons | Not planned | JioSaavn covers songs and albums on Home for now. YouTube extraction breaks YouTube's terms and is fragile; use the plugin API if you accept that risk yourself. |
+| YouTube audio fallback when JioSaavn fails (Home, Search, playback) | Done | InnerTube (`ANDROID_VR` audio streams, `WEB` search) on Android + CORS-enabled Invidious instances on web; Saavn→YouTube track matching keeps the original metadata; labelled "· YouTube" where shelves/results come from YouTube. |
+| YouTube Music lossless add-ons / full YouTube Music UI | Not planned | Lossless audio is not available from YouTube; JioSaavn covers songs and albums on Home. Use the plugin API if you accept the risk yourself. |
 
 ## Platforms
 

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config/app_config.dart';
 import 'data/services/lyrics_service.dart';
+import 'data/services/youtube_audio_service.dart';
 import 'data/sources/local_files_source.dart';
 import 'data/sources/podcast_source.dart';
 import 'data/sources/radio_browser_source.dart';
@@ -40,7 +41,9 @@ Future<AppServices> bootstrap() async {
 
   // ---- Content sources (built-in). Register plugins below. ----------------
   final sources = SourceRegistry();
-  final saavn = SaavnSource();
+  // YouTube audio fallback: used when JioSaavn fails (home, search, playback).
+  final youtube = YouTubeAudioService();
+  final saavn = SaavnSource(youtube: youtube);
   final radio = RadioBrowserSource();
   final podcasts = PodcastSource();
   final subsonic = SubsonicSource(() => settings.subsonic);
@@ -90,8 +93,15 @@ Future<AppServices> bootstrap() async {
   handler.trackResolver = (track) async {
     final localUri = await downloads.localUriFor(track.id);
     if (localUri != null) return track.copyWith(uri: localUri);
+    if (track.sourceId == 'youtube') {
+      final resolved = await youtube.resolveTrack(track);
+      if (resolved != null) return resolved;
+      throw const YouTubeException('YouTube audio is unavailable for this track right now.');
+    }
     return sources.resolveTrack(track);
   };
+  // If a JioSaavn track fails to play, swap in the same song from YouTube.
+  handler.fallbackResolver = (track) => youtube.fallbackForTrack(track);
   // Resolves once the player is active on Android; a no-op on the web.
   unawaited(equalizer.init());
 
@@ -143,5 +153,6 @@ Future<AppServices> bootstrap() async {
     updates: updates,
     equalizer: equalizer,
     downloads: downloads,
+    youtube: youtube,
   );
 }

@@ -4,12 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lyr/data/sources/content_source.dart';
+import 'package:lyr/data/services/youtube_audio_service.dart';
 import 'package:lyr/data/sources/saavn_source.dart';
 import 'package:lyr/models/music_collection.dart';
 import 'package:lyr/models/track.dart';
 
 const _primary = 'https://primary.test';
 const _fallback = 'https://fallback.test';
+
+/// A YouTube service whose requests always fail, so JioSaavn tests never touch
+/// the network unless a test injects its own fake YouTube client.
+YouTubeAudioService _offlineYouTube() => YouTubeAudioService(
+      client: MockClient((_) async => http.Response('offline', 503)),
+      invidiousBases: const ['https://invidious.test'],
+    );
 
 http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
       utf8.encode(jsonEncode(body)),
@@ -264,7 +272,7 @@ void main() {
   group('SaavnSource requests', () {
     test('homeSections builds music shelves from home modules and searches', () async {
       final requests = <Uri>[];
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -346,7 +354,7 @@ void main() {
         },
         {'id': 'bad id!', 'name': 'Broken'},
       ];
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -382,7 +390,7 @@ void main() {
     });
 
     test('home falls back to searches when the primary mirror is down', () async {
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -417,7 +425,7 @@ void main() {
     });
 
     test('home throws a SourceException when every mirror fails', () async {
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((_) async => _json({'status': 'FAILED'}, 503)),
@@ -427,7 +435,7 @@ void main() {
 
     test('search returns songs first and albums second', () async {
       final requests = <Uri>[];
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -482,7 +490,7 @@ void main() {
     });
 
     test('search falls back to the second mirror for songs', () async {
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -504,7 +512,7 @@ void main() {
     });
 
     test('search throws when all mirrors fail', () async {
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((_) async => _json({'status': 'FAILED'}, 503)),
@@ -514,7 +522,7 @@ void main() {
 
     test('empty search returns nothing without any request', () async {
       var calls = 0;
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((_) async {
@@ -528,7 +536,7 @@ void main() {
 
     test('collectionTracks loads album and playlist songs', () async {
       final requestedPaths = <String>[];
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -588,7 +596,7 @@ void main() {
 
     test('resolve refreshes a stream url from the fallback mirror and tolerates failure', () async {
       final refreshed = _searchSong(id: 'KGfDrbWe', download320: 'https://aac.saavncdn.com/fresh_320.mp4');
-      final source = SaavnSource(
+      final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
@@ -613,7 +621,7 @@ void main() {
       expect(resolved.uri, 'https://aac.saavncdn.com/fresh_320.mp4');
       expect(resolved.artist, 'Pritam, Arijit Singh');
 
-      final failing = SaavnSource(
+      final failing = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((_) async => _json({'status': 'FAILED'}, 500)),
@@ -623,6 +631,148 @@ void main() {
 
       const nonSaavn = Track(id: 'radio:1', title: 'Station', uri: 'https://x/live', sourceId: 'radio');
       expect((await failing.resolve(nonSaavn)).uri, nonSaavn.uri);
+    });
+  });
+
+  group('SaavnSource YouTube fallback', () {
+    const ytId1 = 'BddP6PYo2gs';
+    const ytId2 = 'W1S9AbHpWFY';
+    const ytId3 = 'gEgC9K_dIOs';
+
+    YouTubeAudioService fakeYouTube() => YouTubeAudioService(
+          invidiousBases: const ['https://invidious.test'],
+          client: MockClient((request) async {
+            // InnerTube is blocked in tests so the Invidious transport is used.
+            if (request.url.host == 'www.youtube.com') return _json({'status': 'FAILED'}, 503);
+            if (request.url.host == 'invidious.test' && request.url.path == '/api/v1/search') {
+              final q = request.url.queryParameters['q'] ?? '';
+              if (q == 'top hits') {
+                return _json([
+                  {'type': 'video', 'videoId': ytId1, 'title': 'Top Hit One', 'author': 'Label One', 'lengthSeconds': 200},
+                  {'type': 'video', 'videoId': ytId2, 'title': 'Top Hit One', 'author': 'Label One', 'lengthSeconds': 201},
+                  {'type': 'video', 'videoId': ytId3, 'title': 'Top Hit Two', 'author': 'Label Two', 'lengthSeconds': 150},
+                ]);
+              }
+              if (q == 'bollywood hits') {
+                return _json([
+                  {'type': 'video', 'videoId': 'bbbbbbbbbbb', 'title': 'Bollywood Track', 'author': 'Label', 'lengthSeconds': 240},
+                ]);
+              }
+              return _json([]);
+            }
+            return _json({'status': 'FAILED'}, 404);
+          }),
+        );
+
+    test('home falls back to YouTube shelves when every JioSaavn mirror fails', () async {
+      final source = SaavnSource(
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((_) async => _json({'status': 'FAILED'}, 503)),
+        youtube: fakeYouTube(),
+      );
+      final sections = await source.homeSections();
+      expect(
+        sections.map((section) => section.title).toList(),
+        ['Top hits · YouTube', 'Bollywood hits · YouTube'],
+      );
+      // Duplicate titles and authors are removed from the shelf.
+      expect(sections[0].tracks.map((track) => track.id).toList(), ['youtube:$ytId1', 'youtube:$ytId3']);
+      final track = sections[0].tracks.first;
+      expect(track.sourceId, 'youtube');
+      expect(track.uri, 'youtube://$ytId1');
+      expect(track.title, 'Top Hit One');
+      expect(track.artist, 'Label One');
+      expect(track.artworkUrl, 'https://i.ytimg.com/vi/$ytId1/hqdefault.jpg');
+      expect(track.duration, const Duration(seconds: 200));
+      expect(track.extra['videoId'], ytId1);
+      expect(sections[1].tracks.single.id, 'youtube:bbbbbbbbbbb');
+    });
+
+    test('search falls back to YouTube when JioSaavn requests fail', () async {
+      final source = SaavnSource(
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((_) async => _json({'status': 'FAILED'}, 503)),
+        youtube: fakeYouTube(),
+      );
+      final groups = await source.search('top hits');
+      expect(groups.single.title, 'Songs · YouTube');
+      expect(groups.single.tracks.map((track) => track.id).toList(),
+          ['youtube:$ytId1', 'youtube:$ytId2', 'youtube:$ytId3']);
+      expect(groups.single.tracks.first.uri, 'youtube://$ytId1');
+    });
+
+    test('search falls back to YouTube when JioSaavn has no songs for the query', () async {
+      final source = SaavnSource(
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((request) async {
+          if (request.url.path == '/search/songs') {
+            return _json({'status': 'success', 'data': {'results': []}});
+          }
+          if (request.url.path == '/search/albums') {
+            return _json({
+              'status': 'success',
+              'data': {
+                'results': [
+                  {'id': 'al1', 'name': 'Album Name', 'primaryArtists': 'Artist'},
+                ],
+              },
+            });
+          }
+          return _json({'status': 'FAILED'}, 404);
+        }),
+        youtube: fakeYouTube(),
+      );
+      final groups = await source.search('top hits');
+      expect(groups.map((group) => group.title).toList(), ['Songs · YouTube', 'Albums']);
+      expect(groups[0].tracks, isNotEmpty);
+      expect(groups[1].collections.single.title, 'Album Name');
+    });
+
+    test('search throws when both JioSaavn and the YouTube fallback fail', () async {
+      final source = SaavnSource(
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((_) async => _json({'status': 'FAILED'}, 503)),
+        youtube: _offlineYouTube(),
+      );
+      await expectLater(source.search('anything'), throwsA(isA<SourceException>()));
+    });
+
+    test('normal search never touches YouTube when JioSaavn returns songs', () async {
+      var youtubeCalls = 0;
+      final youtube = YouTubeAudioService(
+        invidiousBases: const ['https://invidious.test'],
+        client: MockClient((_) async {
+          youtubeCalls++;
+          return _json({'status': 'FAILED'}, 500);
+        }),
+      );
+      final source = SaavnSource(
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((request) async {
+          if (request.url.path == '/search/songs') {
+            return _json({
+              'status': 'success',
+              'data': {
+                'results': [_searchSong(id: 's1')],
+              },
+            });
+          }
+          if (request.url.path == '/search/albums') {
+            return _json({'status': 'success', 'data': {'results': []}});
+          }
+          return _json({'status': 'FAILED'}, 404);
+        }),
+        youtube: youtube,
+      );
+      final groups = await source.search('kesariya');
+      expect(groups.single.title, 'Songs');
+      expect(groups.single.tracks.single.id, 'saavn:s1');
+      expect(youtubeCalls, 0);
     });
   });
 }
