@@ -3,7 +3,7 @@
     "short_name": "Lyr",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#14121D",
+    "background_color": "#FFFFFF",
     "theme_color": "#7C5CFF",
     "description": "Lyr - a music player for JioSaavn songs, local files, radio, podcasts and your own music server.",
     "orientation": "portrait-primary",
