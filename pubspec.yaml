@@ -1,0 +1,49 @@
+name: lyr
+description: "Lyr - a music player for JioSaavn songs, local files, radio, podcasts and your own music server."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  http: ^1.7.0
+  shared_preferences: ^2.5.6
+  sembast: ^3.8.7
+  sembast_web: ^2.4.4+1
+  file_picker: ^13.6.3
+  package_info_plus: ^10.2.2
+  path_provider: ^2.1.6
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  xml: ^7.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+
+# Launcher icons: regenerate the source art with `python tool/make_icon.py`,
+# then run `dart run flutter_launcher_icons`.
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#3B1FA8"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#14121D"
+    theme_color: "#7C5CFF"

@@ -1,0 +1,59 @@
+/// Static configuration for the app.
+///
+/// Values that differ between builds (the update endpoint) can be overridden
+/// at build time with `--dart-define`, for example:
+///
+///   flutter build apk --dart-define=UPDATE_MANIFEST_URL=https://github.com/me/lyr/releases/latest/download/update-manifest.json
+class AppConfig {
+  AppConfig._();
+
+  static const String appName = 'Lyr';
+  static const String appSlug = 'lyr';
+  static const String tagline = 'Your music, from sources you choose.';
+  static const String androidPackage = 'app.lyr.player';
+
+  // ---- Updates -------------------------------------------------------------
+  // Release workflow builds pass UPDATE_MANIFEST_URL pointing at the repo's
+  // latest GitHub release asset. Without it the placeholder below disables
+  // the update check.
+  static const String defaultUpdateManifestUrl =
+      'https://github.com/OWNER/REPO/releases/latest/download/update-manifest.json';
+  static const String updateManifestUrl = String.fromEnvironment(
+    'UPDATE_MANIFEST_URL',
+    defaultValue: defaultUpdateManifestUrl,
+  );
+
+  /// Ed25519 public key (base64, raw 32 bytes) used to verify the manifest.
+  /// Regenerate with `node tool/update_keys.mjs` and replace this value.
+  static const String updatePublicKey = String.fromEnvironment(
+    'UPDATE_PUBLIC_KEY',
+    defaultValue: 'pEDWODcckW/pn/DeBVWOl+4gTfY57bBe9/Wq+TG5ep8=',
+  );
+
+  static bool get updatesConfigured => !updateManifestUrl.contains('OWNER/REPO');
+
+  // ---- Public, key-free services ------------------------------------------
+  static const String radioApiBase = 'https://de1.api.radio-browser.info';
+  static const String lyricsApiBase = 'https://lrclib.net';
+  static const String itunesApiBase = 'https://itunes.apple.com';
+
+  // ---- JioSaavn music (community REST mirrors, CORS enabled) ---------------
+  // The primary mirror serves home modules, search, albums and playlists. The
+  // fallback mirror is used when the primary is down and can refresh stream
+  // URLs by song id. Override the primary with:
+  //   --dart-define=SAAVN_API_BASE=https://your-mirror.example
+  static const String saavnApiBase = String.fromEnvironment(
+    'SAAVN_API_BASE',
+    defaultValue: 'https://jiosaavn-api-privatecvc2.vercel.app',
+  );
+  static const String saavnFallbackApiBase = 'https://saavn.sumit.co/api';
+
+  /// Languages requested for the Home modules (comma separated).
+  static const String saavnLanguages = 'hindi,english,punjabi,tamil,telugu';
+
+  // ---- Behaviour -----------------------------------------------------------
+  static const Duration updateCheckInterval = Duration(hours: 24);
+  static const Duration requestTimeout = Duration(seconds: 20);
+  static const int maxHistoryEntries = 300;
+  static const List<double> speedOptions = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+}

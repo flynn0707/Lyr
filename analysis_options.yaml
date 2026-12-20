@@ -1,0 +1,17 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Generated build files are not part of the review surface.
+    invalid_annotation_target: ignore
+
+linter:
+  rules:
+    # Wildcards (`_`, `__`) are used deliberately for unused callback params.
+    unnecessary_underscores: false
+    # Prefer explicit `if (x != null)` for readability in widget trees.
+    use_null_aware_elements: false
+    prefer_single_quotes: true
+    always_declare_return_types: true
+    prefer_final_locals: true
+    avoid_print: true

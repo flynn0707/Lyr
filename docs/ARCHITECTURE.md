@@ -1,0 +1,122 @@
+# Architecture
+
+Lyr is a single Flutter codebase targeting **Android** and **web**. Everything that touches the platform is isolated behind small adapters or conditional imports so the same UI and logic run on both.
+
+## Layers
+
+```
+┌──────────────────────── UI (lib/ui, lib/core/widgets) ───────────────────────┐
+│  AppShell (nav + MiniPlayer)  Home  Search  Library  Podcasts  Player       │
+│  Settings  Widgets (TrackTile, ShowCard, Artwork, sheets, dialogs)           │
+└───────────────▲───────────────────────────────▲──────────────────────────────┘
+                │ ListenableBuilder              │ AppScope.of(context)
+┌───────────────┴───────────────┐ ┌─────────────┴──────────────────────────────┐
+│ State (lib/state)             │ │ Playback (lib/playback)                    │
+│  SettingsController           │ │  PlaybackController ──► MusicAudioHandler  │
+│  LibraryController            │ │      │ sleep timer, resume, progress,     │
+│  CatalogController            │ │      │ history, error snackbars          │
+│  UpdateController             │ │      └──► just_audio AudioPlayer          │
+│  AppServices / AppScope       │ │           + audio_service BaseAudioHandler│
+└───────────────┬───────────────┘ └─────────────┬──────────────────────────────┘
+                │                               │
+┌───────────────▼───────────────────────────────▼──────────────────────────────┐
+│ Data (lib/data)                                                              │
+│  sources/  ContentSource plugin API                                          │
+│            RadioBrowserSource · PodcastSource · SubsonicSource · LocalFiles  │
+│            SourceRegistry (resolve expiring URLs)                            │
+│  services/ LyricsService (LRCLIB)                                            │
+│  storage/  sembast: file (dart:io) or IndexedDB (web)                        │
+│  update/   UpdateService (signed manifest) · UpdateInstaller (APK + hash)    │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+## State management
+
+- No third-party state-management package. Controllers extend `ChangeNotifier`.
+- `bootstrap()` creates `AppServices` (all long-lived controllers, sources and preferences) once and passes them to `LyrApp`.
+- `AppScope` (an `InheritedWidget`) exposes `AppServices`. `AppScope.read(context)` is used inside callbacks; `AppScope.of(context)` inside `build`.
+- Widgets subscribe with `ListenableBuilder(listenable: ...)`. `LyrApp` rebuilds the theme when `SettingsController` changes; pages listen to the controllers they show.
+
+### Controllers
+
+| Controller | Responsibility |
+| --- | --- |
+| `SettingsController` | Theme mode, accent, pure black, persist-session switch, Subsonic config, recent searches, last update check, skipped version. Persisted in `SharedPreferences`. |
+| `LibraryController` | In-memory lists + write-through to sembast: liked songs, playlists, history (max 300, unique tracks, newest first), local files, radio favourites, podcast subscriptions, episode progress. |
+| `CatalogController` | Loads Home shelves from every available source in parallel with a 25 s timeout. One failing source does not block others; errors are kept per source. |
+| `UpdateController` | State machine: `idle → checking → available / upToDate / error → downloading → readyToInstall`. Also exposes `skipAvailableUpdate()`. |
+| `PlaybackController` | App-facing playback API (see below). |
+
+## Playback
+
+```
+UI ──► PlaybackController ──► MusicAudioHandler (BaseAudioHandler + SeekHandler)
+                                    │
+                                    ├─ just_audio AudioPlayer (one source at a time)
+                                    ├─ audio_service playbackState / mediaItem / queue
+                                    └─ PlayOrder (pure queue logic)
+```
+
+- **`MusicAudioHandler`** owns the `AudioPlayer` and the track list. It broadcasts `PlaybackState` (controls, buffering/ready state, position, repeat and shuffle mode, queue index) so Android's media notification, lock screen, headset buttons and the browser's media session stay in sync.
+- **`PlayOrder`** (`play_queue.dart`) is pure Dart: linear and shuffled orders (current track always first when shuffle is toggled), repeat off/all/one, previous/next resolution, insert-next and append. It has no Flutter or audio dependencies and is covered by unit tests.
+- **Queue model.** Every playable thing — song, live radio station, podcast episode — is a `Track`. Radio stations are `isLive` and cannot be seeked; episodes remember their position.
+- **Completion.** When a track finishes, the handler asks `PlayOrder` for the next index (honouring repeat-one/all), reloads the next source and publishes an auto-advance tick. When the queue ends it pauses and reports `completed`.
+- **Errors.** `PlayerException`s from `setAudioSource`, `play()` and `playbackEventStream` are mapped to friendly messages in `errorNotifier`; `AppShell` shows them as snackbars and `PlaybackController.consumeError()` clears them.
+- **Resume.** `PlaybackController` listens to state/position, saves `{tracks, index, positionMs, repeat}` to `SharedPreferences` every 5 s while playing and on pause, and restores it paused via `restoreQueue` at startup (no network until Play). Queues containing browser `blob:` URLs are not persisted.
+- **Podcast progress.** While an episode plays, the saved position is flushed every ~5 s, when switching tracks and when pausing. Finishing an episode clears the progress, which shows as "played".
+- **Sleep timer.** A timed timer pauses playback when it fires; "end of track" pauses as soon as the auto-advance tick fires.
+- **Offline downloads (Android).** `DownloadController` streams an episode's audio through `DownloadFileStore` (conditional import: native version writes `downloads/<id>.<ext>` via a `.part` file; web version reports the feature as unsupported) and records a `DownloadedEpisode` in the library. The bootstrap track resolver swaps a downloaded track's remote URL for its local `file://` URI, so playback, queue and resume work offline. Missing files are cleaned up on launch.
+- **Android setup.** `MainActivity` extends `AudioServiceActivity`; the manifest declares `com.ryanheise.audioservice.AudioService` (`mediaPlayback` foreground type) and `MediaButtonReceiver`. `AudioSession` is configured for music.
+- **Equalizer (Android).** `EqualizerSupport` (conditional import: `equalizer_support_io.dart` on native, `equalizer_support_stub.dart` on web) creates a `just_audio` `AndroidEqualizer` and hands an `AudioPipeline` to the player before it is constructed. `EqualizerController` waits for the device bands (available after the player first activates its effects), restores saved preset/gains from `SharedPreferences`, and applies changes live. Preset curves are pure functions in `equalizer_presets.dart` interpolated on a log-frequency axis so they fit any number of device bands. On the web the sheet explains the feature is Android-only.
+- **Web setup.** `AudioService.init` is skipped; the handler is constructed directly and `just_audio` plays through the browser's audio element.
+
+## Sources (plugin API)
+
+`ContentSource` exposes `id`, `name`, `description`, `icon`, `isAvailable`, `homeSections()`, `search(query)`, an optional `resolve(track)` hook for expiring stream URLs, and `collectionTracks(collection)` for albums/playlists. `HomeSection` and `SearchGroup` carry `tracks`, `shows` (podcasts) and `collections` (`MusicCollection` — albums and playlists opened in `CollectionPage`). `SourceRegistry` holds registered sources and resolves tracks before playback. **Registration order in `bootstrap()` is the display order on Home and in Search** — JioSaavn is registered first so music leads the page.
+
+| Source | Backend | Notes |
+| --- | --- | --- |
+| `saavn` | Community JioSaavn REST mirrors (CORS enabled) | Home modules give Top charts / New albums / Playlists for you; trending songs (which arrive without stream URLs) are completed from the fallback mirror's `/songs/<id>`. Five shelf searches (top hits, Bollywood, Punjabi, Lo-fi, English hits) run in parallel and are de-duplicated by title + artist. Search returns songs + albums; `collectionTracks` loads `/albums?id=` or `/playlists?id=` songs; `resolve` refreshes a stream URL via the fallback mirror. Songs stream as 320 kbps AAC from the Saavn CDN. |
+| `radio` | `de1.api.radio-browser.info` JSON API | Live streams (`isLive`), CORS enabled, no key. |
+| `podcasts` | iTunes Search API + show RSS feeds | Shows come from the directory; episodes are parsed from RSS with `package:xml`; cached per show for the session. |
+| `subsonic` | Subsonic REST API 1.16.1 (`f=json`) | Token auth `md5(password + salt)`; stream and cover URLs are built on demand; availability follows the saved config. |
+| `local` | Device files via `file_picker` | Android copies files into app documents (`music/`); web keeps the picker's `blob:` URL for the session. |
+
+All sources are registered in `lib/bootstrap.dart`; third-party plugins use the same `sources.register(...)` call.
+
+## Storage
+
+- **Library** — [sembast](https://pub.dev/packages/sembast): `databaseFactoryIo` with a file under application support on native, `databaseFactoryWeb` (IndexedDB) on web. Stores: `liked`, `playlists`, `history`, `local_tracks`, `radio_favorites`, `podcast_subscriptions`, `episode_progress`, `downloads`.
+- **Liked songs and history** use zero-padded microsecond timestamp keys so string order equals time order (newest first on load).
+- **Playlists** store full `Track` snapshots, so radio stations, podcast episodes and server tracks can live in playlists too.
+- **Settings** — `SharedPreferences` (also used on web via `localStorage`).
+
+## Updates
+
+```
+tool/update_keys.mjs       generates Ed25519 key pair (private key stays in GitHub Secrets)
+tool/make_manifest.mjs     copies APKs to dist/, hashes them, writes update-manifest.json,
+                           signs the exact bytes -> update-manifest.sig
+app UpdateService          fetches manifest + .sig, verifies Ed25519 over the exact bytes,
+                           parses UpdateInfo only after the signature is valid
+app UpdateInstaller (io)   picks ABI asset (exact match, else universal), streams to
+                           external files dir/updates/, verifies SHA-256, calls MethodChannel
+MainActivity.kt            PackageInstaller session (MODE_FULL_INSTALL) + PendingIntent
+```
+
+- The manifest URL is a compile-time define (`UPDATE_MANIFEST_URL`), defaulting to the placeholder in `AppConfig`. Release builds point it at `https://github.com/<owner>/<repo>/releases/latest/download/update-manifest.json`, a static asset URL with no API rate limit.
+- The manifest signature is checked **before** JSON parsing. A tampered manifest, wrong key, missing signature file or malformed signature all surface as `UpdateException`s and nothing is downloaded.
+- The update endpoint is **not** used on web (`UpdateInstaller.isSupported == false`); the web app is updated by redeploying.
+- Patching/GitHub Actions details: [RELEASING.md](RELEASING.md).
+
+## Error handling & edge cases
+
+- Network calls use timeouts (`AppConfig.requestTimeout` = 20 s; feeds 25 s; APK stream 30 s connect / 60 s per chunk).
+- Search runs all available sources in parallel; stale responses are dropped by request id; partial failures are reported under the results.
+- Home shows per-source failures as a subtle note with pull-to-refresh to retry.
+- Browser-local tracks are removed from the library on load because their `blob:` URLs are gone; the count is exposed for diagnostics.
+- Podcast feed failures (including browser CORS blocks) show a retry state on the show page.
+
+## Testing
+
+`flutter test` runs 117 unit and widget tests: Saavn parsing (songs, artist roles, saavn.dev artist maps, albums, charts, trending hydration, URL refresh, mirror fallback), LRC parsing + active-line lookup, formatters/title clean-up, queue ordering (linear, shuffle, repeat, insert/append), source parsers (Radio Browser, iTunes, RSS feed, Subsonic), model JSON round trips, update manifest validation + Ed25519 signature verification + HTTP flows with `MockClient`, `LibraryController` persistence against in-memory sembast, equalizer preset curves + controller + sheet widget tests, download manager tests with a fake file store (progress, errors, retries, cleanup, persistence), and widget rendering/tap tests for the shared cards, tiles and empty states.

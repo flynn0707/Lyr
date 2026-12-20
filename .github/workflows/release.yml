@@ -1,0 +1,176 @@
+name: Release
+
+# Pushing a tag such as v1.1.0 (or running this workflow manually from main)
+# builds signed APKs, a signed update manifest and the web build, then
+# publishes everything as a GitHub Release.
+#
+#   node tool/bump_version.mjs 1.1.0   # bumps pubspec.yaml + notes template
+#   git commit -am "Release 1.1.0" && git tag v1.1.0 && git push --follow-tags
+#
+# Required repository secrets:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD  (APK signing)
+#   UPDATE_SIGNING_KEY                        (base64 of the Ed25519 key)
+# Optional repository variable:
+#   UPDATE_PUBLIC_KEY                         (overrides the built-in key)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: version
+        name: Read version from pubspec
+        run: |
+          version="$(sed -n 's/^version: *\([0-9][0-9.]*\)+\([0-9][0-9]*\).*/\1/p' pubspec.yaml | head -n1)"
+          test -n "$version" || { echo "::error::Could not read version from pubspec.yaml"; exit 1; }
+          echo "name=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
+
+      - name: Check tag and release notes
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.version.outputs.name) }}
+        run: |
+          set -euo pipefail
+          if [ "$TAG" != "${{ steps.version.outputs.tag }}" ]; then
+            echo "::error::Tag $TAG does not match pubspec version ${{ steps.version.outputs.tag }}. Bump the version with tool/bump_version.mjs first."
+            exit 1
+          fi
+          if [ ! -f "docs/releases/${{ steps.version.outputs.name }}.md" ]; then
+            echo "::error::Missing release notes: docs/releases/${{ steps.version.outputs.name }}.md"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing repository secret ANDROID_... ($name). Debug-signed builds are never published."
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          cat > android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Dependencies, analysis and tests
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build signed APKs
+        env:
+          UPDATE_MANIFEST: https://github.com/${{ github.repository }}/releases/latest/download/update-manifest.json
+          UPDATE_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          defines="--dart-define=UPDATE_MANIFEST_URL=$UPDATE_MANIFEST"
+          if [ -n "${UPDATE_KEY:-}" ]; then
+            defines="$defines --dart-define=UPDATE_PUBLIC_KEY=$UPDATE_KEY"
+          fi
+          # One APK per processor type plus a universal fallback.
+          flutter build apk --release --split-per-abi $defines
+          flutter build apk --release $defines
+
+      - name: Verify APK signing certificates
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
+          for apk in build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+                     build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
+                     build/app/outputs/flutter-apk/app-x86_64-release.apk \
+                     build/app/outputs/flutter-apk/app-release.apk; do
+            echo "== $apk"
+            test -f "$apk" || { echo "::error::Missing $apk"; exit 1; }
+            "$APKSIGNER" verify --print-certs "$apk" | grep -E 'certificate DN|SHA-256 digest'
+          done
+
+      - name: Build web
+        env:
+          UPDATE_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${UPDATE_KEY:-}" ]; then
+            flutter build web --release --dart-define=UPDATE_PUBLIC_KEY=$UPDATE_KEY
+          else
+            flutter build web --release
+          fi
+          (cd build/web && zip -qr "$GITHUB_WORKSPACE/build/lyr-web-${{ steps.version.outputs.name }}.zip" .)
+
+      - name: Assemble signed update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          TAG: ${{ steps.version.outputs.tag }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "${UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::error::Missing repository secret UPDATE_SIGNING_KEY (run tool/update_keys.mjs to create a key pair)."
+            exit 1
+          fi
+          node tool/make_manifest.mjs \
+            --tag "$TAG" \
+            --repo "$REPO" \
+            --notes "docs/releases/$VERSION.md" \
+            --apk-dir build/app/outputs/flutter-apk \
+            --out dist
+          cp "build/lyr-web-$VERSION.zip" dist/
+          (cd dist && sha256sum *.apk *.zip update-manifest.json update-manifest.sig > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "Lyr $TAG" \
+              --notes-file "docs/releases/$VERSION.md"
+          fi
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f android/key.properties "$RUNNER_TEMP/release.jks"

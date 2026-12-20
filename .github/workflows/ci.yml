@@ -1,0 +1,81 @@
+name: CI
+
+# Builds, tests and lints every push and pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Unit tests
+        run: flutter test
+
+      - name: Smoke-test release tooling
+        run: |
+          set -euo pipefail
+          node --version
+          node tool/update_keys.mjs --out .ci/key.pem
+          version="$(sed -n 's/^version: *\([0-9][0-9.]*\)+\([0-9][0-9]*\).*/\1/p' pubspec.yaml | head -n1)"
+          build="$(sed -n 's/^version: *\([0-9][0-9.]*\)+\([0-9][0-9]*\).*/\2/p' pubspec.yaml | head -n1)"
+          test -n "$version" && test -n "$build"
+          mkdir -p .ci/apk
+          head -c 1024 /dev/urandom > .ci/apk/app-arm64-v8a-release.apk
+          head -c 2048 /dev/urandom > .ci/apk/app-release.apk
+          node tool/make_manifest.mjs --tag "v$version" --repo example/lyr --notes "docs/releases/$version.md" --apk-dir .ci/apk --out .ci/dist --key .ci/key.pem
+          test -f .ci/dist/update-manifest.json
+          test -f .ci/dist/update-manifest.sig
+          test -f .ci/dist/SHA256SUMS.txt
+          grep -q "\"versionName\": \"$version\"" .ci/dist/update-manifest.json
+          grep -q "\"versionCode\": $build," .ci/dist/update-manifest.json
+          grep -q '"abi": "arm64-v8a"' .ci/dist/update-manifest.json
+          grep -q '"abi": "universal"' .ci/dist/update-manifest.json
+
+      - name: Build web
+        run: flutter build web --release
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyr-web-preview
+          path: build/web
+          retention-days: 14
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyr-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14

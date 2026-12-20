@@ -1,0 +1,55 @@
+name: Deploy web player
+
+# Optional: publishes the web build to GitHub Pages on every push to main and
+# every release tag. Enable it in the repository settings under
+# Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build web
+        env:
+          UPDATE_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          flutter pub get
+          base="/${{ github.event.repository.name }}/"
+          if [ -n "${UPDATE_KEY:-}" ]; then
+            flutter build web --release --base-href "$base" --dart-define=UPDATE_PUBLIC_KEY=$UPDATE_KEY
+          else
+            flutter build web --release --base-href "$base"
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

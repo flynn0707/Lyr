@@ -1,0 +1,165 @@
+# Lyr
+
+Lyr is a clean, account-free music player for **Android and the web**. It plays JioSaavn songs, albums and charts, audio files from your device, live internet radio, podcasts, and music from your own Subsonic-compatible server — with synced lyrics, playlists, background playback and **signed in-app updates**.
+
+It is an original, from-scratch Flutter project (not a fork, port or copy of another player). See [docs/ROADMAP.md](docs/ROADMAP.md) for the feature map and what comes next.
+
+---
+
+## Features in 1.0
+
+| Area | What you get |
+| --- | --- |
+| **Music on Home** | Home opens with JioSaavn music (Hindi, English, Punjabi, Tamil, Telugu): **Trending songs**, **Top hits**, **Top charts**, **New albums**, **Playlists for you**, plus **Bollywood hits**, **Punjabi hits**, **Lo-fi & chill** and **English hits** shelves. Open any album, chart or playlist for its songs, search millions of tracks, and stream 320 kbps AAC. Radio, podcasts and local files follow below. |
+| **Local music** | Add audio files from this device. On Android they are copied into app-private storage and stay available offline; in the browser they stay available for the session. |
+| **Live radio** | Top-voted and trending stations, station search, favourite stations — powered by the community [Radio Browser](https://www.radio-browser.info) directory. |
+| **Podcasts** | Search shows via Apple's public podcast directory, subscribe, stream episodes straight from RSS feeds, resume episodes where you stopped and mark finished ones. Download episodes for offline listening (Android) and manage them from Library → Downloads. |
+| **Your own server** | Connect Navidrome, Gonic, Airsonic, Nextcloud Music or any Subsonic-compatible server. |
+| **Lyrics** | Synced (LRC) and plain lyrics from [LRCLIB](https://lrclib.net), auto-scrolling, tap a line to seek, reload on demand. |
+| **Library** | Liked songs, playlists (create / rename / delete / add / remove), radio favourites, podcast subscriptions, recently played, and local files. |
+| **Player** | Queue, shuffle, repeat (off / all / one), seek, playback speed, sleep timer (timed or end of track), play next / add to queue, full-screen player with live stream support. |
+| **Equalizer (Android)** | Uses the phone's system equalizer: presets (Flat, Bass boost, Treble boost, Vocal, Rock, Electronic, Classical), per-band sliders, on/off switch, settings saved across launches. In the player and in Settings → Playback. |
+| **Background playback** | Android media notification, lock-screen and headset controls, and the browser's media session state via `audio_service` / `just_audio`. |
+| **Resume** | The last queue, track and position come back on launch, paused, without touching the network until you press play. |
+| **Offline downloads (Android)** | Save podcast episodes to app storage, play them without a connection, and manage them from Library → Downloads. |
+| **Design** | Material 3, light / dark / pure black, six accent colours, responsive layout (bottom navigation on phones, navigation rail on wide screens). |
+| **Updates** | Android checks a signed manifest once a day, verifies an Ed25519 signature, downloads the APK for the device's CPU, checks SHA-256 and opens Android's installer. |
+| **Extensibility** | A documented plugin API (`ContentSource`) for adding your own catalogues. |
+
+No accounts. No analytics. No tracking. Library, playlists, history and settings stay on your device.
+
+---
+
+## Quick start
+
+Requirements: Flutter 3.41+ (stable), JDK 17+ and the Android SDK for Android builds. Node 20+ is only needed for the release tooling.
+
+```bash
+flutter pub get
+flutter run -d chrome        # web
+flutter run -d android       # Android device or emulator
+flutter test                 # 117 unit and widget tests
+flutter analyze              # static analysis
+```
+
+Release builds:
+
+```bash
+flutter build web --release            # -> build/web
+flutter build apk --release            # -> build/app/outputs/flutter-apk/app-release.apk
+```
+
+Without `android/key.properties` the APK is signed with the debug key (fine for local testing; the release workflow never publishes debug-signed builds).
+
+### First-time Android setup on this machine
+
+If `flutter doctor` reports missing command-line tools or unknown licences:
+
+```powershell
+flutter doctor --android-licenses
+```
+
+The Android SDK at `%LOCALAPPDATA%\Android\Sdk` (platforms 36, build-tools 36.0.0) is already picked up by Flutter. `adb` lives in `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+
+---
+
+## How the app is put together
+
+```
+lib/
+  main.dart, app.dart, bootstrap.dart   Entry point, DI of services, MaterialApp
+  config/app_config.dart                Names, update URL + public key, service endpoints
+  models/                               Track, Playlist, PodcastShow, Lyrics, UpdateInfo, ...
+  core/
+    theme/                              Material 3 light/dark/pure-black themes
+    utils/                              LRC parser, formatters, title clean-up
+    widgets/                            Artwork, TrackTile, ShowCard, EmptyState, ...
+  data/
+    sources/                            Plugin API + JioSaavn music, Radio, Podcasts, Subsonic, Local files
+    services/lyrics_service.dart        LRCLIB client
+    storage/                            sembast database (file on native, IndexedDB on web)
+    update/                             Signed manifest client, APK installer
+  playback/
+    play_queue.dart                     Pure queue/shuffle/repeat logic (unit tested)
+    music_audio_handler.dart            just_audio + audio_service integration
+    playback_controller.dart            App-facing playback API, sleep timer, resume, progress
+  state/
+    app_services.dart, app_scope.dart   Service container + InheritedWidget
+    library_controller.dart             Likes, playlists, history, favourites, progress
+    settings_controller.dart            Persisted preferences
+    catalog_controller.dart             Home shelves from all sources
+    update_controller.dart              Update check / download / install state machine
+  ui/
+    shell/                              Bottom nav / rail, mini player
+    home/ search/ library/ podcasts/ player/ settings/ widgets/
+android/                                Android host, media service manifest, updater channel (Kotlin)
+tool/                                   Ed25519 keys, signed manifest builder, version bumper
+docs/                                   Guides: architecture, plugin API, releases, roadmap
+```
+
+State is plain `ChangeNotifier` + `ListenableBuilder` with an `AppScope` `InheritedWidget`; no state-management package is needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for data flow details.
+
+---
+
+## How updates work
+
+Opentune-style daily update checks, but without GitHub API rate limits or page scraping:
+
+1. **Build & sign (CI).** Pushing a tag like `v1.1.0` (or running the *Release* workflow) runs analyze + tests, builds signed per-ABI + universal APKs and the web build, writes `update-manifest.json`, signs it with an **Ed25519** key stored only in GitHub Secrets (`update-manifest.sig`), and publishes a GitHub Release with `SHA256SUMS.txt`.
+2. **Check (app).** Once a day (and on demand from Settings) the Android app fetches `update-manifest.json` and `update-manifest.sig` from the latest GitHub Release asset URL — static files, no API, no rate limits — and verifies the signature **before trusting any field**.
+3. **Download & verify.** If `versionCode` is newer, the app picks the asset matching the phone's ABI (falling back to `universal`), streams it to app storage, and checks the file's SHA-256 against the signed manifest.
+4. **Install.** The APK path is passed to a small Kotlin `MethodChannel` that commits a `PackageInstaller` session. Android shows its own confirmation, and only installs it because it is signed with the same release key as the installed app.
+
+On the web there is nothing to install: the deployed site is always the latest version.
+
+Step-by-step setup (keys, GitHub secrets, cutting a release, key rotation) is in **[docs/RELEASING.md](docs/RELEASING.md)**.
+
+> **This workspace already contains a generated update-signing key pair** in `.secrets/` (git-ignored). Add its base64 copy as the GitHub secret `UPDATE_SIGNING_KEY`; the matching public key is already embedded in `lib/config/app_config.dart`.
+
+---
+
+## Adding your own source
+
+Implement `ContentSource` (see `lib/data/sources/content_source.dart`), register it in `bootstrap()` and Home + Search pick it up automatically. Full walkthrough and an example: [docs/PLUGIN_API.md](docs/PLUGIN_API.md) and `examples/custom_source.dart`.
+
+---
+
+## Android notes
+
+- `android:usesCleartextTraffic="true"` is enabled because many public radio streams and self-hosted servers only offer plain HTTP. Prefer HTTPS where possible.
+- The manifest declares `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS` and `REQUEST_INSTALL_PACKAGES` (only for the in-app updater).
+- Minimum SDK, target and compile SDK follow Flutter's defaults for the installed Flutter version.
+
+## Web notes
+
+- Radio, LRCLIB and the Apple podcast directory send CORS headers, so search and playback work directly from the browser. Some podcast RSS feeds do not allow cross-origin reads; the show page shows a clear message if a feed is blocked.
+- Browser-local audio files use a `blob:` URL that lives until the page is reloaded; after a reload those entries are dropped from the library (the UI explains this on the "On this device" page).
+- JioSaavn is reached through a CORS-enabled community mirror, so songs, albums, charts and playback links work directly from the browser too (audio streams from the Saavn CDN without CORS). If the primary mirror is down, the app falls back to a second mirror (search, albums, playlists) and builds a smaller Home from searches.
+- Station logos and artwork are loaded with an HTML `<img>` fallback because many stations do not send CORS headers. On an HTTPS site browsers block plain `http://` audio streams (mixed content), so prefer HTTPS stations; the Android app allows both.
+- Your own Subsonic server works in the browser only if the server allows CORS requests from the web app's origin.
+
+## Renaming
+
+The app is called **Lyr** (Dart package `lyr`, Android application id `app.lyr.player`). If you ever rename it, update these places:
+
+1. `lib/config/app_config.dart`: `appName`, `appSlug`, `androidPackage`, `tagline`.
+2. `android/app/src/main/AndroidManifest.xml`: `android:label`.
+3. `android/app/build.gradle.kts`: `namespace` and `applicationId`, then move `android/app/src/main/kotlin/app/lyr/player/` to the matching package and update the `package` lines in `MainActivity.kt` and `ApkInstallReceiver.kt`, plus the `app.lyr/updater` channel name in `lib/data/update/update_installer_io.dart` and `MainActivity.kt`.
+4. `pubspec.yaml`: `name` (and `package:lyr/` imports across `lib/`, `test/`, `tool/`, `examples/`), `description`.
+5. `tool/make_manifest.mjs` / workflows: default `--slug` (`lyr`) and asset names.
+6. Launcher icon art lives in `assets/icon/`; regenerate it after editing `tool/make_icon.py` with `python tool/make_icon.py` and `dart run flutter_launcher_icons`.
+
+## Legal & privacy
+
+- Lyr hosts no music. It plays files on your device and streams from sources you choose (Radio Browser stations, podcast RSS feeds, your own server, or a source plugin you add).
+- It is not affiliated with or endorsed by Radio Browser, Apple, LRCLIB, Subsonic, Navidrome or any other service named in the app. Third-party names belong to their owners.
+- **Songs & albums** come from JioSaavn through community-run REST mirrors (`AppConfig.saavnApiBase`, overridable with `--dart-define=SAAVN_API_BASE=...`, plus a fallback mirror). Lyr is not affiliated with JioSaavn, hosts nothing itself, and the mirrors are unofficial so they can change or go offline; streaming is subject to JioSaavn's terms and the copyright law where you live. To ship without this source, remove `SaavnSource` from `lib/bootstrap.dart`.
+- Unofficial stream extraction from **YouTube / YouTube Music** is deliberately **not** included: it breaks YouTube's terms and is fragile. Radio Browser, podcasts, LRCLIB, Subsonic servers and JioSaavn already give Home a music-first catalogue. If you add your own source plugin, you are responsible for complying with that source's terms and local law.
+- No accounts, no analytics, no tracking. The only outbound requests are the ones needed to search/browse/stream from your enabled sources, fetch lyrics and check for updates.
+
+## More docs
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Source plugin API](docs/PLUGIN_API.md)
+- [Releasing & signed updates](docs/RELEASING.md)
+- [Roadmap and feature map](docs/ROADMAP.md)
