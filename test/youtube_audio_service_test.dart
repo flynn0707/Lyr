@@ -245,7 +245,7 @@ void main() {
       expect(track.artworkUrl, 'https://i.ytimg.com/vi/$_videoId/hqdefault.jpg');
       expect(track.duration, const Duration(seconds: 268));
       expect(track.extra['videoId'], _videoId);
-      expect(const YouTubeVideo(videoId: _videoId, title: 'X').toTrack().artist, 'YouTube');
+      expect(const YouTubeVideo(videoId: _videoId, title: 'X').toTrack().artist, 'Unknown artist');
     });
 
     test('videoIdFromTrackId validates youtube track ids', () {

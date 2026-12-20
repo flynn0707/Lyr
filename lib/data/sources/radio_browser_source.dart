@@ -24,7 +24,7 @@ class RadioBrowserSource extends ContentSource {
   String get name => 'Radio';
 
   @override
-  String get description => 'Live stations from the Radio Browser community directory';
+  String get description => 'Live stations from a community radio directory';
 
   @override
   IconData get icon => Icons.radio_rounded;

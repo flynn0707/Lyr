@@ -40,10 +40,10 @@ class SaavnSource extends ContentSource {
   String get id => 'saavn';
 
   @override
-  String get name => 'JioSaavn';
+  String get name => 'Online music';
 
   @override
-  String get description => 'Songs, albums and charts from JioSaavn (320 kbps AAC)';
+  String get description => 'Songs, albums, charts and playlists';
 
   @override
   IconData get icon => Icons.library_music_rounded;
@@ -129,15 +129,15 @@ class SaavnSource extends ContentSource {
       final youtubeSections = await _youtubeHomeSections();
       if (youtubeSections.isNotEmpty) return youtubeSections;
       throw const SourceException(
-        'Music is unavailable right now: JioSaavn and the YouTube fallback both failed.',
+        'Music is unavailable right now. Check your connection and try again.',
       );
     }
     return sections;
   }
 
-  /// Builds Home shelves from YouTube search when JioSaavn is down. Each
-  /// shelf keeps its name with a `· YouTube` suffix so it is clear where the
-  /// music came from.
+  /// Builds Home shelves from the online fallback search when the primary
+  /// catalogue is down. Shelf titles stay the same so the UI never exposes
+  /// upstream service names.
   Future<List<HomeSection>> _youtubeHomeSections() async {
     final results = await Future.wait(_homeShelfQueries.map((shelf) async {
       try {
@@ -153,7 +153,7 @@ class SaavnSource extends ContentSource {
     return [
       for (final result in results)
         if (result.tracks.isNotEmpty)
-          HomeSection(title: '${result.title} · YouTube', tracks: result.tracks),
+          HomeSection(title: result.title, tracks: result.tracks),
     ];
   }
 
@@ -236,7 +236,7 @@ class SaavnSource extends ContentSource {
         final youtubeTracks = [for (final video in videos) video.toTrack()];
         if (youtubeTracks.isNotEmpty) {
           return [
-            SearchGroup(title: 'Songs · YouTube', tracks: youtubeTracks),
+            SearchGroup(title: 'Songs', tracks: youtubeTracks),
             if (albums.isNotEmpty) SearchGroup(title: 'Albums', collections: albums),
           ];
         }
@@ -245,7 +245,7 @@ class SaavnSource extends ContentSource {
       }
       if (saavnFailed && albums.isEmpty) {
         throw const SourceException(
-          'Music search is unavailable right now: JioSaavn and the YouTube fallback both failed.',
+          'Music search is unavailable right now. Check your connection and try again.',
         );
       }
     }
@@ -326,19 +326,19 @@ class SaavnSource extends ContentSource {
           .get(uri, headers: const {'Accept': 'application/json'})
           .timeout(AppConfig.requestTimeout);
     } catch (_) {
-      throw const SourceException('JioSaavn music is unreachable. Check your connection.');
+      throw const SourceException('Music is unreachable. Check your connection.');
     }
     if (response.statusCode != 200) {
-      throw SourceException('JioSaavn music returned ${response.statusCode}.');
+      throw SourceException('The music service returned ${response.statusCode}.');
     }
     final dynamic decoded;
     try {
       decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } catch (_) {
-      throw const SourceException('JioSaavn music sent an unexpected response.');
+      throw const SourceException('The music service sent an unexpected response.');
     }
     if (decoded is Map && decoded['status'] == 'FAILED') {
-      throw const SourceException('JioSaavn music is unavailable right now.');
+      throw const SourceException('Music is unavailable right now.');
     }
     if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
     return decoded;

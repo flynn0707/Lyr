@@ -31,7 +31,7 @@ class PodcastSource extends ContentSource {
   String get name => 'Podcasts';
 
   @override
-  String get description => 'Shows and episodes from the Apple Podcasts directory and open RSS feeds';
+  String get description => 'Shows and episodes from an open podcast directory and RSS feeds';
 
   @override
   IconData get icon => Icons.podcasts_rounded;

@@ -90,15 +90,15 @@ class LyricsService {
 
     Lyrics? result;
     if (synced != null) {
-      final parsed = parseLyrics(synced, source: 'LRCLIB');
+      final parsed = parseLyrics(synced, source: 'the online database');
       if (!parsed.isEmpty) result = parsed;
     }
     if (result == null && plain != null) {
-      final parsed = parseLyrics(plain, source: 'LRCLIB');
+      final parsed = parseLyrics(plain, source: 'the online database');
       if (!parsed.isEmpty) result = parsed;
     }
     if (result == null && instrumental) {
-      result = const Lyrics(instrumental: true, source: 'LRCLIB');
+      result = const Lyrics(instrumental: true, source: 'the online database');
     }
     _cache[key] = result;
     return result;

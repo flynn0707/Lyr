@@ -226,7 +226,7 @@ void main() {
     expect(await resolved.download(song), isFalse);
     expect(resolved.isDownloading(song.id), isFalse);
     expect(resolved.isDownloaded(song.id), isFalse);
-    expect(resolved.errorFor(song.id), contains('YouTube audio stream'));
+    expect(resolved.errorFor(song.id), contains('audio stream'));
     expect(store.saveCalls, 0);
     expect(store.sources, isEmpty);
   });

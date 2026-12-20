@@ -674,7 +674,7 @@ void main() {
       final sections = await source.homeSections();
       expect(
         sections.map((section) => section.title).toList(),
-        ['Top hits · YouTube', 'Bollywood hits · YouTube'],
+        ['Top hits', 'Bollywood hits'],
       );
       // Duplicate titles and authors are removed from the shelf.
       expect(sections[0].tracks.map((track) => track.id).toList(), ['youtube:$ytId1', 'youtube:$ytId3']);
@@ -697,7 +697,7 @@ void main() {
         youtube: fakeYouTube(),
       );
       final groups = await source.search('top hits');
-      expect(groups.single.title, 'Songs · YouTube');
+      expect(groups.single.title, 'Songs');
       expect(groups.single.tracks.map((track) => track.id).toList(),
           ['youtube:$ytId1', 'youtube:$ytId2', 'youtube:$ytId3']);
       expect(groups.single.tracks.first.uri, 'youtube://$ytId1');
@@ -726,7 +726,7 @@ void main() {
         youtube: fakeYouTube(),
       );
       final groups = await source.search('top hits');
-      expect(groups.map((group) => group.title).toList(), ['Songs · YouTube', 'Albums']);
+      expect(groups.map((group) => group.title).toList(), ['Songs', 'Albums']);
       expect(groups[0].tracks, isNotEmpty);
       expect(groups[1].collections.single.title, 'Album Name');
     });

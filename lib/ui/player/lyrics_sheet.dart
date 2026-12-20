@@ -170,7 +170,7 @@ class _LyricsSheetState extends State<LyricsSheet> {
       return const EmptyState(
         icon: Icons.lyrics_outlined,
         title: 'No lyrics found',
-        message: 'The LRCLIB community database doesn\'t have lyrics for this track yet.',
+        message: 'No lyrics are available for this track yet.',
       );
     }
     if (lyrics.instrumental) {

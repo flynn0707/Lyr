@@ -132,7 +132,7 @@ Future<AppServices> bootstrap() async {
     if (effective.sourceId == 'youtube') {
       final resolved = await youtube.resolveTrack(effective);
       if (resolved != null) return resolved;
-      throw const YouTubeException('YouTube audio is unavailable for this track right now.');
+      throw const YouTubeException('Online audio is unavailable for this track right now.');
     }
     return sources.resolveTrack(effective);
   };

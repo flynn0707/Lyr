@@ -32,7 +32,7 @@ class SettingsPage extends StatelessWidget {
 
   String _subsonicSubtitle(SubsonicConfig? config) {
     if (config == null || !config.isComplete) {
-      return 'Not connected · Navidrome, Gonic, Airsonic, Nextcloud Music and more';
+      return 'Not connected · Self-hosted music servers';
     }
     return '${config.serverUrl.trim()} · ${config.username.trim()}';
   }
@@ -185,8 +185,8 @@ class SettingsPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                     child: Text(
-                      'Built in: Radio Browser (live radio), the Apple Podcasts directory with RSS feeds '
-                      '(podcasts), LRCLIB (lyrics) and audio files on this device. None of them need an account.',
+                      'Built in: online music, live internet radio, podcasts with RSS feeds, lyrics and '
+                      'audio files on this device. None of them need an account.',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
@@ -263,7 +263,7 @@ class SettingsPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                     child: Text(
-                      'Lyr is not affiliated with Radio Browser, Apple, LRCLIB or any server you connect to. '
+                      'Lyr is not affiliated with any third-party service or server you connect to. '
                       'All third-party names belong to their owners.',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -467,7 +467,7 @@ class _SubsonicSheetState extends State<_SubsonicSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Connect any Subsonic-compatible server such as Navidrome, Gonic, Airsonic or Nextcloud Music. '
+              'Connect any compatible self-hosted music server. '
               'The address, username and password are saved only on this device.',
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),

@@ -76,7 +76,7 @@ class DownloadController extends ChangeNotifier {
         if (resolved == null || !(resolved.scheme == 'http' || resolved.scheme == 'https')) {
           _progress.remove(track.id);
           _errors[track.id] = track.sourceId == 'youtube'
-              ? 'Could not get a YouTube audio stream for this song right now.'
+              ? 'Could not get an audio stream for this song right now.'
               : 'This track cannot be downloaded.';
           notifyListeners();
           _logDownload('download_failed', track, reason: 'no_stream');

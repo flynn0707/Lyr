@@ -113,11 +113,11 @@ void main() {
       ),
       _FakeSource(
         name: 'Your music server',
-        description: 'Your own Subsonic-compatible library (Navidrome, Gonic, Airsonic, Nextcloud Music)',
+        description: 'Your own music library on a self-hosted server',
       ),
       _FakeSource(
         name: 'Podcasts',
-        description: 'Shows and episodes from the Apple Podcasts directory and open RSS feeds',
+        description: 'Shows and episodes from an open podcast directory and RSS feeds',
       ),
     ];
     await tester.pumpWidget(MaterialApp(

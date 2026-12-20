@@ -28,7 +28,7 @@ class SubsonicSource extends ContentSource {
   String get name => 'Your music server';
 
   @override
-  String get description => 'Your own Subsonic-compatible library (Navidrome, Gonic, Airsonic, Nextcloud Music)';
+  String get description => 'Your own music library on a self-hosted server';
 
   @override
   IconData get icon => Icons.dns_rounded;
@@ -98,11 +98,11 @@ class SubsonicSource extends ContentSource {
     try {
       decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } catch (_) {
-      throw const SourceException('That server did not answer like a Subsonic server. Check the address.');
+      throw const SourceException('That server did not answer like a music server. Check the address.');
     }
     final body = decoded is Map ? decoded['subsonic-response'] : null;
     if (body is! Map) {
-      throw const SourceException('That server did not answer like a Subsonic server. Check the address.');
+      throw const SourceException('That server did not answer like a music server. Check the address.');
     }
     if (body['status'] != 'ok') {
       final error = body['error'];

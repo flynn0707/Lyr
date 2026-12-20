@@ -39,7 +39,7 @@ class YouTubeVideo {
   Track toTrack() => Track(
         id: 'youtube:$videoId',
         title: title,
-        artist: author.isEmpty ? 'YouTube' : author,
+        artist: author.isEmpty ? 'Unknown artist' : author,
         artworkUrl: thumbnail,
         uri: 'youtube://$videoId',
         sourceId: 'youtube',
@@ -116,7 +116,7 @@ class YouTubeAudioService {
     }
     final invidious = await _invidiousSearch(trimmed);
     if (invidious.isNotEmpty) return invidious.take(limit).toList();
-    throw const YouTubeException('YouTube fallback is unavailable right now.');
+    throw const YouTubeException('Online music is unavailable right now.');
   }
 
   /// Resolves the best audio-only stream URL for [videoId], or null when no

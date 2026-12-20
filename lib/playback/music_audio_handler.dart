@@ -274,7 +274,7 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
     if (!canSwap) {
       _hasLoadedSource = false;
       errorNotifier.value =
-          'Could not play "${failedTrack.title}", and no YouTube audio fallback was found.';
+          'Could not play "${failedTrack.title}", and no alternative audio source was found.';
       _broadcastState();
       return;
     }
