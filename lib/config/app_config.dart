@@ -52,6 +52,17 @@ class AppConfig {
     defaultValue: 'https://saavn.sumit.co/api',
   );
 
+  /// Extra community mirrors (saavn.dev-compatible API shape with CORS
+  /// enabled). The primary and fallback mirrors above can go offline or hit
+  /// their hosting limits; these are tried next so search, albums, playlists
+  /// and stream-url refreshes keep working. They serve the same endpoints
+  /// under `/api`, so each base already includes that suffix.
+  static const List<String> saavnExtraApiBases = [
+    'https://saavn-api.itz-anya.workers.dev/api',
+    'https://jiosaavn-api-cyan-theta.vercel.app/api',
+    'https://jiosaavnsearch-up.vercel.app/api',
+  ];
+
   // ---- YouTube audio fallback --------------------------------------------
   // Used when JioSaavn fails (playback, home shelves or search). Android talks
   // to YouTube's InnerTube endpoints directly; the web uses Invidious public

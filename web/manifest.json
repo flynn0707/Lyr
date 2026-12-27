@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#7C5CFF",
-    "description": "Lyr - a music player for JioSaavn songs, local files, radio, podcasts and your own music server.",
+    "description": "Lyr - a music player for online songs, live radio, podcasts, local files and your own music server.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

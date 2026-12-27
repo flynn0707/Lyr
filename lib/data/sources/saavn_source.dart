@@ -20,21 +20,45 @@ class SaavnSource extends ContentSource {
     http.Client? client,
     String? baseUrl,
     String? fallbackBaseUrl,
+    List<String>? extraBaseUrls,
     YouTubeAudioService? youtube,
   })  : _client = client ?? http.Client(),
-        _baseUrl = _trimSlash(baseUrl ?? AppConfig.saavnApiBase),
-        _fallbackBaseUrl = _trimSlash(fallbackBaseUrl ?? AppConfig.saavnFallbackApiBase),
+        _bases = _buildBases(
+          _trimSlash(baseUrl ?? AppConfig.saavnApiBase),
+          _trimSlash(fallbackBaseUrl ?? AppConfig.saavnFallbackApiBase),
+          extraBaseUrls ??
+              ((baseUrl == null && fallbackBaseUrl == null)
+                  ? AppConfig.saavnExtraApiBases
+                  : const <String>[]),
+        ),
         _youtube = youtube ?? YouTubeAudioService(),
         _ownsYouTube = youtube == null;
 
   final http.Client _client;
-  final String _baseUrl;
-  final String _fallbackBaseUrl;
+  final List<String> _bases;
   final YouTubeAudioService _youtube;
   final bool _ownsYouTube;
 
+  /// The mirror that most recently answered successfully; tried first for
+  /// subsequent requests so a healthy mirror keeps serving without walking
+  /// past dead ones every time.
+  String? _preferredBase;
+
   static String _trimSlash(String value) =>
       value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+
+  static List<String> _buildBases(
+    String primary,
+    String fallback,
+    List<String> extras,
+  ) {
+    final bases = <String>{};
+    for (final value in [primary, fallback, ...extras]) {
+      final trimmed = _trimSlash(value.trim());
+      if (trimmed.isNotEmpty) bases.add(trimmed);
+    }
+    return List.unmodifiable(bases);
+  }
 
   @override
   String get id => 'saavn';
@@ -118,6 +142,17 @@ class SaavnSource extends ContentSource {
       if (playlists.isNotEmpty) {
         sections.add(HomeSection(title: 'Playlists for you', collections: playlists));
       }
+    } else {
+      // The modules endpoint is unavailable on the extra mirrors. Build the
+      // playlist and album shelves from catalogue searches instead so Home
+      // still offers collections the user can open and play.
+      final collections = await _fallbackCollections();
+      if (collections.albums.isNotEmpty) {
+        sections.add(HomeSection(title: 'New albums', collections: collections.albums));
+      }
+      if (collections.playlists.isNotEmpty) {
+        sections.add(HomeSection(title: 'Playlists for you', collections: collections.playlists));
+      }
     }
 
     for (final shelf in shelves) {
@@ -184,7 +219,7 @@ class SaavnSource extends ContentSource {
 
   Future<Track?> _fetchSongById(String rawId) async {
     try {
-      final data = await _getFrom(_fallbackBaseUrl, '/songs/$rawId', null);
+      final data = await _getJson('/songs/$rawId');
       final first = data is List && data.isNotEmpty
           ? data.first
           : (data is Map ? data : null);
@@ -258,11 +293,57 @@ class SaavnSource extends ContentSource {
 
   Future<Map<String, dynamic>?> _loadModules() async {
     try {
-      final data = await _getFrom(_baseUrl, '/modules', {'language': AppConfig.saavnLanguages});
+      final data = await _getJson('/modules', {'language': AppConfig.saavnLanguages});
       return data is Map ? Map<String, dynamic>.from(data) : null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// Builds playlist and album shelves from catalogue searches when the home
+  /// modules endpoint is not available. Failures are skipped per query so a
+  /// single bad search never blanks the shelves.
+  Future<({List<MusicCollection> albums, List<MusicCollection> playlists})>
+      _fallbackCollections() async {
+    Future<List<MusicCollection>> load(
+      String path,
+      String query,
+      CollectionKind kind,
+    ) async {
+      try {
+        return await _searchCollections(path, query, kind, 6);
+      } catch (_) {
+        return const <MusicCollection>[];
+      }
+    }
+
+    final playlistsFuture = Future.wait([
+      for (final query in const ['top hits', 'bollywood hits', 'punjabi hits', 'lofi chill'])
+        load('/search/playlists', query, CollectionKind.playlist),
+    ]);
+    final albumsFuture = Future.wait([
+      for (final query in const ['top hits', 'bollywood hits', 'punjabi hits'])
+        load('/search/albums', query, CollectionKind.album),
+    ]);
+    final playlistGroups = await playlistsFuture;
+    final albumGroups = await albumsFuture;
+
+    List<MusicCollection> flatten(List<List<MusicCollection>> groups, int limit) {
+      final seen = <String>{};
+      final collections = <MusicCollection>[];
+      for (final group in groups) {
+        for (final collection in group) {
+          if (seen.add(collection.key)) collections.add(collection);
+          if (collections.length == limit) return collections;
+        }
+      }
+      return collections;
+    }
+
+    return (
+      albums: flatten(albumGroups, 12),
+      playlists: flatten(playlistGroups, 10),
+    );
   }
 
   Future<List<Track>> _searchTracks(String query, {int limit = 30}) async {
@@ -286,7 +367,12 @@ class SaavnSource extends ContentSource {
   Future<List<Track>> collectionTracks(MusicCollection collection) async {
     if (collection.sourceId != id) return const [];
     final path = collection.kind == CollectionKind.album ? '/albums' : '/playlists';
-    final data = await _getJson(path, {'id': collection.id});
+    // Playlist endpoints default to only 10 songs on some mirrors, so ask for
+    // a full-length list explicitly; album endpoints ignore the extra limit.
+    final data = await _getJson(path, {
+      'id': collection.id,
+      if (collection.kind == CollectionKind.playlist) 'limit': '50',
+    });
     final songs = data is Map ? data['songs'] : (data is List ? data : null);
     return _tracksFromList(songs);
   }
@@ -309,13 +395,24 @@ class SaavnSource extends ContentSource {
 
   // ---- HTTP -----------------------------------------------------------------
 
-  Future<dynamic> _getJson(String path, Map<String, String> query) async {
-    try {
-      return await _getFrom(_baseUrl, path, query);
-    } on SourceException {
-      if (_fallbackBaseUrl == _baseUrl) rethrow;
-      return _getFrom(_fallbackBaseUrl, path, query);
+  Future<dynamic> _getJson(String path, [Map<String, String>? query]) async {
+    final preferred = _preferredBase;
+    final ordered = <String>[
+      if (preferred != null) preferred,
+      for (final base in _bases)
+        if (base != preferred) base,
+    ];
+    SourceException? lastError;
+    for (final base in ordered) {
+      try {
+        final result = await _getFrom(base, path, query);
+        _preferredBase = base;
+        return result;
+      } on SourceException catch (error) {
+        lastError = error;
+      }
     }
+    throw lastError ?? const SourceException('Music is unavailable right now.');
   }
 
   Future<dynamic> _getFrom(String base, String path, Map<String, String>? query) async {
@@ -337,7 +434,10 @@ class SaavnSource extends ContentSource {
     } catch (_) {
       throw const SourceException('The music service sent an unexpected response.');
     }
-    if (decoded is Map && decoded['status'] == 'FAILED') {
+    if (decoded is Map &&
+        (decoded['status'] == 'FAILED' || decoded['success'] == false)) {
+      // Some mirrors answer with a 200 and an error envelope; treat that as a
+      // failure so the next mirror is tried instead of returning nothing.
       throw const SourceException('Music is unavailable right now.');
     }
     if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
@@ -414,9 +514,11 @@ class SaavnSource extends ContentSource {
     final id = (json['id'] ?? '').toString().trim();
     final title = _decodeHtml((json['name'] ?? json['title'] ?? '').toString()).trim();
     if (id.isEmpty || title.isEmpty) return null;
-    final subtitle = _namesFrom(json['primaryArtists']).isNotEmpty
-        ? _namesFrom(json['primaryArtists'])
-        : _namesFrom(json['artists']);
+    // Album entries group artists differently across mirrors: a plain string
+    // or list (primary mirror) or `{primary, featured, all}` (saavn.dev
+    // shape). `_artistLine` understands all of them.
+    final artistLine = _artistLine(json);
+    final subtitle = artistLine == 'Unknown artist' ? '' : artistLine;
     final year = (json['year'] ?? '').toString().trim();
     return MusicCollection(
       id: id,

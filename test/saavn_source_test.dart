@@ -262,6 +262,29 @@ void main() {
       expect(playlist.kindLabel, 'Playlist');
     });
 
+    test('reads album artists from saavn.dev-style maps', () {
+      final album = SaavnSource.albumFromJson({
+        'id': 'al9',
+        'name': 'Album X',
+        'year': 2025,
+        'songCount': 12,
+        'artists': {
+          'primary': [
+            {'name': 'Artist One'},
+            {'name': 'Artist Two'},
+          ],
+        },
+        'image': [
+          {'quality': '500x500', 'url': 'https://c.saavncdn.com/al9.jpg'},
+        ],
+      });
+      expect(album, isNotNull);
+      expect(album!.subtitle, 'Artist One, Artist Two');
+      expect(album.year, '2025');
+      expect(album.trackCount, 12);
+      expect(album.artworkUrl, 'https://c.saavncdn.com/al9.jpg');
+    });
+
     test('rawIdOf only accepts saavn track ids', () {
       expect(SaavnSource.rawIdOf('saavn:KGfDrbWe'), 'KGfDrbWe');
       expect(SaavnSource.rawIdOf('radio:abc'), isNull);
@@ -536,11 +559,15 @@ void main() {
 
     test('collectionTracks loads album and playlist songs', () async {
       final requestedPaths = <String>[];
+      String? playlistLimit;
       final source = SaavnSource(youtube: _offlineYouTube(), 
         baseUrl: _primary,
         fallbackBaseUrl: _fallback,
         client: MockClient((request) async {
           requestedPaths.add(request.url.path);
+          if (request.url.path == '/playlists') {
+            playlistLimit = request.url.queryParameters['limit'];
+          }
           final id = request.url.queryParameters['id'];
           if (request.url.path == '/albums' && id == 'a1') {
             return _json({
@@ -583,6 +610,7 @@ void main() {
       );
       final playlistTracks = await source.collectionTracks(playlist);
       expect(playlistTracks.single.id, 'saavn:pl-song-1');
+      expect(playlistLimit, '50');
 
       const foreign = MusicCollection(
         id: 'x',
@@ -631,6 +659,210 @@ void main() {
 
       const nonSaavn = Track(id: 'radio:1', title: 'Station', uri: 'https://x/live', sourceId: 'radio');
       expect((await failing.resolve(nonSaavn)).uri, nonSaavn.uri);
+    });
+
+    test('falls through to an extra mirror when primary and fallback are down', () async {
+      final requests = <String>[];
+      final source = SaavnSource(
+        youtube: _offlineYouTube(),
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        extraBaseUrls: const ['https://down-extra.test/api', 'https://extra.test/api'],
+        client: MockClient((request) async {
+          requests.add('${request.url.host}${request.url.path}');
+          if (request.url.host == 'primary.test') return _json({'error': 'payment required'}, 402);
+          if (request.url.host == 'fallback.test') return http.Response('error code: 1027', 429);
+          if (request.url.host == 'down-extra.test') return _json({'success': false}, 404);
+          if (request.url.host == 'extra.test') {
+            if (request.url.path == '/api/search/songs') {
+              return _json({
+                'success': true,
+                'data': {
+                  'results': [_searchSong(id: 'm1', name: 'From Extra')],
+                },
+              });
+            }
+            if (request.url.path == '/api/playlists') {
+              return _json({
+                'success': true,
+                'data': {
+                  'name': 'List',
+                  'songs': [_searchSong(id: 'p1', name: 'Playlist Song')],
+                },
+              });
+            }
+            if (request.url.path == '/api/songs/m1') {
+              return _json({
+                'success': true,
+                'data': [
+                  _searchSong(id: 'm1', name: 'From Extra', download320: 'https://aac.saavncdn.com/fresh.mp4'),
+                ],
+              });
+            }
+          }
+          return _json({'error': 'not found'}, 404);
+        }),
+      );
+
+      final groups = await source.search('extra');
+      expect(groups.single.tracks.single.id, 'saavn:m1');
+      expect(groups.single.tracks.single.title, 'From Extra');
+      expect(requests, contains('extra.test/api/search/songs'));
+
+      // The healthy mirror is remembered and used directly from now on.
+      requests.clear();
+      const playlist = MusicCollection(
+        id: 'p1',
+        sourceId: 'saavn',
+        kind: CollectionKind.playlist,
+        title: 'List',
+      );
+      final tracks = await source.collectionTracks(playlist);
+      expect(tracks.single.id, 'saavn:p1');
+      expect(requests, ['extra.test/api/playlists']);
+
+      requests.clear();
+      const original = Track(
+        id: 'saavn:m1',
+        title: 'From Extra',
+        uri: 'https://aac.saavncdn.com/old.mp4',
+        sourceId: 'saavn',
+      );
+      final resolved = await source.resolve(original);
+      expect(resolved.uri, 'https://aac.saavncdn.com/fresh.mp4');
+      expect(requests, ['extra.test/api/songs/m1']);
+    });
+
+    test('treats a 200 error envelope as a mirror failure and tries the next one', () async {
+      final source = SaavnSource(
+        youtube: _offlineYouTube(),
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        client: MockClient((request) async {
+          if (request.url.host == 'primary.test') {
+            return _json({'success': false, 'message': 'quota exceeded'});
+          }
+          if (request.url.host == 'fallback.test' &&
+              request.url.path == '/search/songs') {
+            return _json({
+              'success': true,
+              'data': {
+                'results': [_searchSong(id: 'ok1', name: 'Still Plays')],
+              },
+            });
+          }
+          return _json({'error': 'not found'}, 404);
+        }),
+      );
+
+      final groups = await source.search('still plays');
+      expect(groups.single.tracks.single.id, 'saavn:ok1');
+      expect(groups.single.tracks.single.title, 'Still Plays');
+    });
+
+    test('home builds playlist and album shelves from search when modules are unavailable', () async {
+      final source = SaavnSource(
+        youtube: _offlineYouTube(),
+        baseUrl: _primary,
+        fallbackBaseUrl: _fallback,
+        extraBaseUrls: const ['https://extra.test/api'],
+        client: MockClient((request) async {
+          if (request.url.host != 'extra.test') {
+            return request.url.path == '/modules'
+                ? _json({'error': 'payment required'}, 402)
+                : _json({'error': 'rate limited'}, 429);
+          }
+          final path = request.url.path;
+          final query = request.url.queryParameters['query'] ?? '';
+          if (path == '/api/search/songs') {
+            if (query == 'top hits') {
+              return _json({
+                'success': true,
+                'data': {
+                  'results': [_searchSong(id: 'h1', name: 'Top Hit')],
+                },
+              });
+            }
+            if (query == 'bollywood hits') {
+              return _json({
+                'success': true,
+                'data': {
+                  'results': [_searchSong(id: 'b1', name: 'Bollywood Song')],
+                },
+              });
+            }
+            return _json({'success': true, 'data': {'results': []}});
+          }
+          if (path == '/api/search/playlists') {
+            if (query == 'bollywood hits') {
+              return _json({
+                'success': true,
+                'data': {
+                  'results': [
+                    {
+                      'id': 'pl1',
+                      'name': 'Bollywood Hits',
+                      'image': [
+                        {'quality': '500x500', 'url': 'https://c.saavncdn.com/pl1.jpg'},
+                      ],
+                      'songCount': 25,
+                    },
+                    {'id': 'pl1', 'name': 'Duplicate'},
+                  ],
+                },
+              });
+            }
+            return _json({'success': true, 'data': {'results': []}});
+          }
+          if (path == '/api/search/albums') {
+            if (query == 'top hits') {
+              return _json({
+                'success': true,
+                'data': {
+                  'results': [
+                    {
+                      'id': 'al1',
+                      'name': 'Top Album',
+                      'year': 2026,
+                      'image': [
+                        {'quality': '500x500', 'url': 'https://c.saavncdn.com/al1.jpg'},
+                      ],
+                      'artists': {
+                        'primary': [
+                          {'name': 'Singer One'},
+                          {'name': 'Singer Two'},
+                        ],
+                      },
+                    },
+                  ],
+                },
+              });
+            }
+            return _json({'success': true, 'data': {'results': []}});
+          }
+          return _json({'success': false}, 404);
+        }),
+      );
+
+      final sections = await source.homeSections();
+      expect(sections.map((section) => section.title).toList(), [
+        'Top hits',
+        'New albums',
+        'Playlists for you',
+        'Bollywood hits',
+      ]);
+      expect(sections[0].tracks.single.id, 'saavn:h1');
+      final album = sections[1].collections.single;
+      expect(album.id, 'al1');
+      expect(album.title, 'Top Album');
+      expect(album.subtitle, 'Singer One, Singer Two');
+      expect(album.artworkUrl, 'https://c.saavncdn.com/al1.jpg');
+      final playlist = sections[2].collections.single;
+      expect(playlist.id, 'pl1');
+      expect(playlist.title, 'Bollywood Hits');
+      expect(playlist.trackCount, 25);
+      expect(playlist.artworkUrl, 'https://c.saavncdn.com/pl1.jpg');
+      expect(sections[3].tracks.single.id, 'saavn:b1');
     });
   });
 
